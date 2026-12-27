@@ -74,6 +74,11 @@ public class PurchaseController {
 		return items;
 	}
 
+	@GetMapping("/{id}")
+	public Purchase getById(@PathVariable Long id) {
+		return findOrThrow(id);
+	}
+
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	public Purchase create(@Valid @RequestBody PurchaseRequest request) {
