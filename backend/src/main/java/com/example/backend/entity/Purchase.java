@@ -44,7 +44,7 @@ public class Purchase {
 	@Column(name = "asin", length = 20)
 	private String asin;
 
-	@Column(name = "sku", length = 64)
+	@Column(name = "sku", length = 64, unique = true)
 	private String sku;
 
 	@Column(name = "product_url_us", length = 1000)

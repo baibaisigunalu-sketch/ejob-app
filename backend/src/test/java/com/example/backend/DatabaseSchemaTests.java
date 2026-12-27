@@ -1,6 +1,7 @@
 package com.example.backend;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.example.backend.entity.Purchase;
 import com.example.backend.repository.PurchaseRepository;
@@ -15,6 +16,7 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
@@ -62,6 +64,30 @@ class DatabaseSchemaTests {
 	}
 
 	@Test
+	void databaseConstraintsExistInH2() throws Exception {
+		Set<String> constraints = new HashSet<>();
+		try (Connection conn = dataSource.getConnection();
+				PreparedStatement ps = conn.prepareStatement(
+						"SELECT CONSTRAINT_NAME FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS "
+								+ "WHERE TABLE_SCHEMA = 'PUBLIC' AND TABLE_NAME = 'PURCHASES'")) {
+			try (ResultSet rs = ps.executeQuery()) {
+				while (rs.next()) {
+					constraints.add(rs.getString("CONSTRAINT_NAME"));
+				}
+			}
+		}
+
+		assertThat(constraints).contains(
+				"PK_PURCHASES",
+				"UQ_PURCHASES_SKU",
+				"CK_PURCHASES_ITEM_NAME_NOT_BLANK",
+				"CK_PURCHASES_QUANTITY_NON_NEGATIVE",
+				"CK_PURCHASES_PRICE_JPY_NON_NEGATIVE",
+				"CK_PURCHASES_EXPECTED_USD_NON_NEGATIVE",
+				"CK_PURCHASES_ASIN_FORMAT");
+	}
+
+	@Test
 	void canPersistAndQueryPurchase() {
 		Purchase purchase = new Purchase();
 		purchase.setPurchaseDate(LocalDate.of(2026, 12, 27));
@@ -78,11 +104,64 @@ class DatabaseSchemaTests {
 		purchase.setKitamuraOther("https://shop.kitamura.jp/ec/used/123456");
 		purchase.setMemo("ファインダー良好・モルト交換済み");
 
-		Purchase saved = purchaseRepository.save(purchase);
+		Purchase saved = purchaseRepository.saveAndFlush(purchase);
 
 		assertThat(saved.getId()).isNotNull();
 		assertThat(saved.getSold()).isFalse();
 		assertThat(purchaseRepository.findByAsin("B000000001")).hasSize(1);
 		assertThat(purchaseRepository.findBySku("NK-FM2-001")).hasSize(1);
+	}
+
+	@Test
+	void uniqueSkuConstraintRejectsDuplicatesButAllowsMultipleNulls() {
+		Purchase first = basePurchase("SKU-UNIQ-001");
+		purchaseRepository.saveAndFlush(first);
+
+		Purchase duplicate = basePurchase("SKU-UNIQ-001");
+		assertThatThrownBy(() -> purchaseRepository.saveAndFlush(duplicate))
+				.isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	@Test
+	void multipleNullSkusAreAllowed() {
+		Purchase first = basePurchase(null);
+		Purchase second = basePurchase(null);
+		purchaseRepository.saveAndFlush(first);
+		purchaseRepository.saveAndFlush(second);
+		assertThat(first.getId()).isNotEqualTo(second.getId());
+	}
+
+	@Test
+	void checkConstraintsRejectNegativeQuantityAndInvalidAsin() {
+		Purchase negativeQty = basePurchase("SKU-NEG-001");
+		negativeQty.setQuantity(-1);
+		assertThatThrownBy(() -> purchaseRepository.saveAndFlush(negativeQty))
+				.isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	@Test
+	void checkConstraintRejectsInvalidAsinFormat() {
+		Purchase badAsin = basePurchase("SKU-ASIN-001");
+		badAsin.setAsin("INVALID");
+		assertThatThrownBy(() -> purchaseRepository.saveAndFlush(badAsin))
+				.isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	@Test
+	void notNullConstraintRejectsMissingItemName() {
+		Purchase missingName = basePurchase("SKU-NULL-001");
+		missingName.setItemName(null);
+		assertThatThrownBy(() -> purchaseRepository.saveAndFlush(missingName))
+				.isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	private Purchase basePurchase(String sku) {
+		Purchase p = new Purchase();
+		p.setPurchaseDate(LocalDate.of(2026, 12, 27));
+		p.setItemName("Test Camera");
+		p.setQuantity(1);
+		p.setPurchasePriceJpy(10000);
+		p.setSku(sku);
+		return p;
 	}
 }

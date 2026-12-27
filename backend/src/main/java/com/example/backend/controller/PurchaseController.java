@@ -7,6 +7,8 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -75,6 +77,10 @@ public class PurchaseController {
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	public Purchase create(@Valid @RequestBody PurchaseRequest request) {
+		String normalizedSku = trimToNull(request.sku());
+		if (normalizedSku != null && !purchaseRepository.findBySku(normalizedSku).isEmpty()) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "同じSKUが既に登録されています: " + normalizedSku);
+		}
 		Purchase purchase = new Purchase();
 		applyRequest(purchase, request);
 		return purchaseRepository.save(purchase);
@@ -83,6 +89,14 @@ public class PurchaseController {
 	@PutMapping("/{id}")
 	public Purchase update(@PathVariable Long id, @Valid @RequestBody PurchaseRequest request) {
 		Purchase purchase = findOrThrow(id);
+		String normalizedSku = trimToNull(request.sku());
+		if (normalizedSku != null) {
+			boolean duplicate = purchaseRepository.findBySku(normalizedSku).stream()
+					.anyMatch(existing -> !existing.getId().equals(id));
+			if (duplicate) {
+				throw new ResponseStatusException(HttpStatus.CONFLICT, "同じSKUが既に登録されています: " + normalizedSku);
+			}
+		}
 		applyRequest(purchase, request);
 		return purchaseRepository.save(purchase);
 	}
@@ -165,18 +179,18 @@ public class PurchaseController {
 
 	public record PurchaseRequest(
 			@NotNull LocalDate purchaseDate,
-			String supplier,
-			String brand,
-			@NotBlank String itemName,
+			@Size(max = 100) String supplier,
+			@Size(max = 100) String brand,
+			@NotBlank @Size(max = 255) String itemName,
 			@Min(0) Integer quantity,
 			@NotNull @Min(0) Integer purchasePriceJpy,
 			@DecimalMin("0.00") BigDecimal expectedSalePriceUsd,
-			String asin,
-			String sku,
-			String productUrlUs,
-			String productUrlJp,
-			String kitamuraOther,
-			String memo,
+			@Pattern(regexp = "^$|^[A-Za-z0-9]{10}$", message = "ASINは英数字10桁で入力してください") String asin,
+			@Size(max = 64) String sku,
+			@Size(max = 1000) String productUrlUs,
+			@Size(max = 1000) String productUrlJp,
+			@Size(max = 1000) String kitamuraOther,
+			@Size(max = 2000) String memo,
 			Boolean sold) {
 	}
 
