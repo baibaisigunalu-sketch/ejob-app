@@ -1,5 +1,6 @@
 package com.example.backend;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -7,9 +8,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -31,14 +34,45 @@ class PurchaseApiHttpTests {
 	@Autowired
 	private ObjectMapper objectMapper;
 
+	private Cookie fetchXsrfCookie() throws Exception {
+		MvcResult res = mockMvc.perform(get("/api/csrf"))
+				.andExpect(status().isOk())
+				.andExpect(cookie().exists("XSRF-TOKEN"))
+				.andExpect(cookie().httpOnly("XSRF-TOKEN", false))
+				.andReturn();
+		Cookie xsrfCookie = res.getResponse().getCookie("XSRF-TOKEN");
+		assertThat(xsrfCookie).isNotNull();
+		assertThat(xsrfCookie.getValue()).isNotBlank();
+		return xsrfCookie;
+	}
+
 	@Test
-	void fullCrudLifecycleOverHttp() throws Exception {
+	void postWithoutCsrfTokenIsRejectedWithForbidden() throws Exception {
+		String body = """
+				{
+				  "purchaseDate": "2026-12-27",
+				  "itemName": "CSRF Test Item",
+				  "quantity": 1,
+				  "purchasePriceJpy": 10000
+				}
+				""";
+
+		mockMvc.perform(post("/api/purchases")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(body))
+				.andExpect(status().isForbidden());
+	}
+
+	@Test
+	void fullCrudLifecycleOverHttpWithCsrfCookieAndHeader() throws Exception {
+		Cookie xsrfCookie = fetchXsrfCookie();
+
 		// 1. 取得 (GET /api/purchases)
 		mockMvc.perform(get("/api/purchases").param("year", "2026").param("month", "12"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(4))));
 
-		// 2. 登録 (POST /api/purchases)
+		// 2. 登録 (POST /api/purchases + X-XSRF-TOKEN)
 		String createBody = """
 				{
 				  "purchaseDate": "2026-12-27",
@@ -59,6 +93,8 @@ class PurchaseApiHttpTests {
 				""";
 
 		MvcResult createdResult = mockMvc.perform(post("/api/purchases")
+						.cookie(xsrfCookie)
+						.header("X-XSRF-TOKEN", xsrfCookie.getValue())
 						.contentType(MediaType.APPLICATION_JSON)
 						.content(createBody))
 				.andExpect(status().isCreated())
@@ -76,7 +112,7 @@ class PurchaseApiHttpTests {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.sku").value("LC-M3-HTTP-01"));
 
-		// 4. 更新 (PUT /api/purchases/{id})
+		// 4. 更新 (PUT /api/purchases/{id} + X-XSRF-TOKEN)
 		String updateBody = """
 				{
 				  "purchaseDate": "2026-12-27",
@@ -97,27 +133,35 @@ class PurchaseApiHttpTests {
 				""";
 
 		mockMvc.perform(put("/api/purchases/{id}", createdId)
+						.cookie(xsrfCookie)
+						.header("X-XSRF-TOKEN", xsrfCookie.getValue())
 						.contentType(MediaType.APPLICATION_JSON)
 						.content(updateBody))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.supplier").value("マップカメラ"))
 				.andExpect(jsonPath("$.purchasePriceJpy").value(230000));
 
-		// 5. 在庫増減 (PATCH /api/purchases/{id}/quantity) & 販売済切替 (PATCH /api/purchases/{id}/sold)
+		// 5. 在庫増減 (PATCH) & 販売済切替 (PATCH)
 		mockMvc.perform(patch("/api/purchases/{id}/quantity", createdId)
+						.cookie(xsrfCookie)
+						.header("X-XSRF-TOKEN", xsrfCookie.getValue())
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("{\"delta\": -1}"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.quantity").value(1));
 
 		mockMvc.perform(patch("/api/purchases/{id}/sold", createdId)
+						.cookie(xsrfCookie)
+						.header("X-XSRF-TOKEN", xsrfCookie.getValue())
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("{\"sold\": true}"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.sold").value(true));
 
-		// 6. 削除 (DELETE /api/purchases/{id}) & 削除後 404 確認
-		mockMvc.perform(delete("/api/purchases/{id}", createdId))
+		// 6. 削除 (DELETE) & 削除後 404 確認
+		mockMvc.perform(delete("/api/purchases/{id}", createdId)
+						.cookie(xsrfCookie)
+						.header("X-XSRF-TOKEN", xsrfCookie.getValue()))
 				.andExpect(status().isNoContent());
 
 		mockMvc.perform(get("/api/purchases/{id}", createdId))
@@ -125,9 +169,13 @@ class PurchaseApiHttpTests {
 	}
 
 	@Test
-	void validationAndAuthEndpointsWorkOverHttp() throws Exception {
+	void validationAndAuthEndpointsWorkOverHttpWithCsrf() throws Exception {
+		Cookie xsrfCookie = fetchXsrfCookie();
+
 		// 不正入力 -> 400 Bad Request
 		mockMvc.perform(post("/api/purchases")
+						.cookie(xsrfCookie)
+						.header("X-XSRF-TOKEN", xsrfCookie.getValue())
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("{\"purchaseDate\":\"2026-12-27\",\"itemName\":\"\",\"purchasePriceJpy\":-100}"))
 				.andExpect(status().isBadRequest())
@@ -135,6 +183,8 @@ class PurchaseApiHttpTests {
 
 		// ログイン成功 -> 200 OK
 		mockMvc.perform(post("/api/auth/login")
+						.cookie(xsrfCookie)
+						.header("X-XSRF-TOKEN", xsrfCookie.getValue())
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("{\"username\":\"admin\",\"password\":\"admin1234\"}"))
 				.andExpect(status().isOk())
@@ -143,6 +193,8 @@ class PurchaseApiHttpTests {
 
 		// ログイン失敗 -> 401 Unauthorized
 		mockMvc.perform(post("/api/auth/login")
+						.cookie(xsrfCookie)
+						.header("X-XSRF-TOKEN", xsrfCookie.getValue())
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("{\"username\":\"admin\",\"password\":\"wrong\"}"))
 				.andExpect(status().isUnauthorized());
