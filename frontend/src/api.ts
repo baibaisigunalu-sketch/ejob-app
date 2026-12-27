@@ -51,6 +51,11 @@ export async function fetchPurchases(params: {
   return parseJson<Purchase[]>(res);
 }
 
+export async function fetchPurchaseById(id: number): Promise<Purchase> {
+  const res = await apiGet(`${BASE}/${id}`);
+  return parseJson<Purchase>(res);
+}
+
 export async function createPurchase(payload: PurchasePayload): Promise<Purchase> {
   const res = await apiPostJson(BASE, payload);
   return parseJson<Purchase>(res);

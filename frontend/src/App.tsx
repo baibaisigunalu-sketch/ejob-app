@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { LedgerPage } from './pages/LedgerPage';
 import { LoginPage } from './pages/LoginPage';
 import { MemberPage } from './pages/MemberPage';
+import { PurchaseDetailPage } from './pages/PurchaseDetailPage';
 import type { AuthUser } from './types';
 import './App.css';
 
@@ -47,6 +48,16 @@ export default function App() {
       <Route
         path="/member"
         element={<MemberPage onUserSynced={handleLoginSuccess} onLogout={handleLogout} />}
+      />
+      <Route
+        path="/purchases/:id"
+        element={
+          user ? (
+            <PurchaseDetailPage user={user} onLogout={handleLogout} />
+          ) : (
+            <Navigate to="/login" replace />
+          )
+        }
       />
       <Route
         path="/"

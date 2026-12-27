@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import type { Purchase, SoldFilter } from '../types';
 
 interface PurchaseTableProps {
@@ -152,7 +153,9 @@ export function PurchaseTable({
                     <td>{p.supplier || <span className="text-muted">—</span>}</td>
                     <td>{p.brand || <span className="text-muted">—</span>}</td>
                     <td className="item-cell">
-                      <span className="item-name-text">{p.itemName}</span>
+                      <Link to={`/purchases/${p.id}`} className="item-name-text item-name-link">
+                        {p.itemName}
+                      </Link>
                     </td>
                     <td>
                       <div className="qty-stepper" aria-label={`${p.itemName} の在庫数`}>
@@ -241,6 +244,9 @@ export function PurchaseTable({
                     </td>
                     <td>
                       <div className="row-actions">
+                        <Link to={`/purchases/${p.id}`} className="icon-action detail-link-btn">
+                          詳細
+                        </Link>
                         <button
                           type="button"
                           className="icon-action"
