@@ -24,8 +24,7 @@ public class AuthService {
 
 	public LoginResponse login(String usernameOrEmail, String rawPassword) {
 		String identifier = usernameOrEmail.trim();
-		User user = userRepository.findByUsername(identifier)
-				.or(() -> userRepository.findByEmail(identifier))
+		User user = userRepository.findByUsernameOrEmail(identifier, identifier)
 				.orElseThrow(() -> new ResponseStatusException(
 						HttpStatus.UNAUTHORIZED, "ユーザー名またはパスワードが正しくありません"));
 

@@ -22,34 +22,28 @@ public class PurchaseService {
 	}
 
 	public List<Purchase> list(Integer year, Integer month, String q) {
-		List<Purchase> items;
+		LocalDate start = null;
+		LocalDate end = null;
 		if (year != null && month != null) {
 			if (month < 1 || month > 12) {
 				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "month must be between 1 and 12");
 			}
 			YearMonth ym = YearMonth.of(year, month);
-			items = purchaseRepository.findByPurchaseDateBetweenOrderByPurchaseDateDescIdDesc(
-					ym.atDay(1), ym.atEndOfMonth());
+			start = ym.atDay(1);
+			end = ym.atEndOfMonth();
 		} else if (year != null) {
-			items = purchaseRepository.findByPurchaseDateBetweenOrderByPurchaseDateDescIdDesc(
-					LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31));
-		} else {
-			items = purchaseRepository.findAllByOrderByPurchaseDateDescIdDesc();
+			start = LocalDate.of(year, 1, 1);
+			end = LocalDate.of(year, 12, 31);
 		}
 
-		if (q != null && !q.isBlank()) {
-			String needle = q.trim().toLowerCase();
-			return items.stream()
-					.filter(p -> containsIgnoreCase(p.getItemName(), needle)
-							|| containsIgnoreCase(p.getBrand(), needle)
-							|| containsIgnoreCase(p.getSupplier(), needle)
-							|| containsIgnoreCase(p.getAsin(), needle)
-							|| containsIgnoreCase(p.getSku(), needle)
-							|| containsIgnoreCase(p.getMemo(), needle)
-							|| containsIgnoreCase(p.getKitamuraOther(), needle))
-					.toList();
+		String keyword = trimToNull(q);
+		if (keyword == null && start == null) {
+			return purchaseRepository.findAllByOrderByPurchaseDateDescIdDesc();
 		}
-		return items;
+		if (keyword == null) {
+			return purchaseRepository.findByPurchaseDateBetweenOrderByPurchaseDateDescIdDesc(start, end);
+		}
+		return purchaseRepository.search(start, end, keyword);
 	}
 
 	public Purchase getById(Long id) {
@@ -59,7 +53,7 @@ public class PurchaseService {
 	@Transactional
 	public Purchase create(PurchaseRequest request) {
 		String normalizedSku = trimToNull(request.sku());
-		if (normalizedSku != null && !purchaseRepository.findBySku(normalizedSku).isEmpty()) {
+		if (normalizedSku != null && purchaseRepository.existsBySku(normalizedSku)) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "同じSKUが既に登録されています: " + normalizedSku);
 		}
 		Purchase purchase = new Purchase();
@@ -71,12 +65,8 @@ public class PurchaseService {
 	public Purchase update(Long id, PurchaseRequest request) {
 		Purchase purchase = findOrThrow(id);
 		String normalizedSku = trimToNull(request.sku());
-		if (normalizedSku != null) {
-			boolean duplicate = purchaseRepository.findBySku(normalizedSku).stream()
-					.anyMatch(existing -> !existing.getId().equals(id));
-			if (duplicate) {
-				throw new ResponseStatusException(HttpStatus.CONFLICT, "同じSKUが既に登録されています: " + normalizedSku);
-			}
+		if (normalizedSku != null && purchaseRepository.existsBySkuAndIdNot(normalizedSku, id)) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "同じSKUが既に登録されています: " + normalizedSku);
 		}
 		applyRequest(purchase, request);
 		return purchaseRepository.save(purchase);
@@ -149,9 +139,5 @@ public class PurchaseService {
 		}
 		String trimmed = value.trim();
 		return trimmed.isEmpty() ? null : trimmed;
-	}
-
-	private static boolean containsIgnoreCase(String value, String needle) {
-		return value != null && value.toLowerCase().contains(needle);
 	}
 }
