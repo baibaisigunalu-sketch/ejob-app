@@ -61,6 +61,7 @@ export function LedgerPage({ user, onLogout }: LedgerPageProps) {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState<PurchasePayload>(() => emptyForm(TODAY));
   const [saving, setSaving] = useState<boolean>(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const loadPurchases = useCallback(async () => {
     setLoading(true);
@@ -218,6 +219,7 @@ export function LedgerPage({ user, onLogout }: LedgerPageProps) {
         : TODAY;
     setEditingId(null);
     setForm(emptyForm(defaultDate));
+    setFormError(null);
     dialogRef.current?.showModal();
   };
 
@@ -239,17 +241,19 @@ export function LedgerPage({ user, onLogout }: LedgerPageProps) {
       memo: purchase.memo ?? '',
       sold: purchase.sold,
     });
+    setFormError(null);
     dialogRef.current?.showModal();
   };
 
   const closeDialog = () => {
+    setFormError(null);
     dialogRef.current?.close();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    setError(null);
+    setFormError(null);
     try {
       if (editingId === null) {
         await createPurchase(form);
@@ -259,7 +263,7 @@ export function LedgerPage({ user, onLogout }: LedgerPageProps) {
       closeDialog();
       await loadPurchases();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '保存に失敗しました');
+      setFormError(err instanceof Error ? err.message : '保存に失敗しました');
     } finally {
       setSaving(false);
     }
@@ -397,6 +401,7 @@ export function LedgerPage({ user, onLogout }: LedgerPageProps) {
         editingId={editingId}
         form={form}
         saving={saving}
+        formError={formError}
         onChange={setForm}
         onClose={closeDialog}
         onSubmit={handleSubmit}

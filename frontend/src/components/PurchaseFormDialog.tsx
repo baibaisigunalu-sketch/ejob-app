@@ -6,6 +6,7 @@ interface PurchaseFormDialogProps {
   editingId: number | null;
   form: PurchasePayload;
   saving: boolean;
+  formError: string | null;
   onChange: (next: PurchasePayload) => void;
   onClose: () => void;
   onSubmit: (e: React.FormEvent) => void;
@@ -16,6 +17,7 @@ export function PurchaseFormDialog({
   editingId,
   form,
   saving,
+  formError,
   onChange,
   onClose,
   onSubmit,
@@ -42,6 +44,12 @@ export function PurchaseFormDialog({
 
       <form onSubmit={onSubmit}>
         <div className="dialog-body">
+          {formError && (
+            <div className="error-banner form-field full" role="alert">
+              {formError}
+            </div>
+          )}
+
           <div className="form-field">
             <label htmlFor="f-date">日付 *</label>
             <input
@@ -58,6 +66,7 @@ export function PurchaseFormDialog({
             <input
               id="f-supplier"
               type="text"
+              maxLength={100}
               placeholder="例: カメラのキタムラ、ハードオフ"
               value={form.supplier}
               onChange={(e) => onChange({ ...form, supplier: e.target.value })}
@@ -69,6 +78,7 @@ export function PurchaseFormDialog({
             <input
               id="f-brand"
               type="text"
+              maxLength={100}
               placeholder="例: Nikon, Canon, Sony"
               value={form.brand}
               onChange={(e) => onChange({ ...form, brand: e.target.value })}
@@ -93,6 +103,7 @@ export function PurchaseFormDialog({
               id="f-item"
               type="text"
               required
+              maxLength={255}
               placeholder="例: Nikon FM2 Black Body (後期型)"
               value={form.itemName}
               onChange={(e) => onChange({ ...form, itemName: e.target.value })}
@@ -133,10 +144,13 @@ export function PurchaseFormDialog({
           </div>
 
           <div className="form-field">
-            <label htmlFor="f-asin">ASIN</label>
+            <label htmlFor="f-asin">ASIN（英数字10桁）</label>
             <input
               id="f-asin"
               type="text"
+              maxLength={10}
+              pattern="[A-Za-z0-9]{10}"
+              title="英数字10桁で入力してください（空欄可）"
               placeholder="例: B0001869T0"
               value={form.asin}
               onChange={(e) => onChange({ ...form, asin: e.target.value })}
@@ -144,10 +158,11 @@ export function PurchaseFormDialog({
           </div>
 
           <div className="form-field">
-            <label htmlFor="f-sku">SKU</label>
+            <label htmlFor="f-sku">SKU（重複不可）</label>
             <input
               id="f-sku"
               type="text"
+              maxLength={64}
               placeholder="例: NK-FM2-BK-032"
               value={form.sku}
               onChange={(e) => onChange({ ...form, sku: e.target.value })}
@@ -159,6 +174,7 @@ export function PurchaseFormDialog({
             <input
               id="f-url-us"
               type="text"
+              maxLength={1000}
               placeholder="https://www.amazon.com/dp/..."
               value={form.productUrlUs}
               onChange={(e) => onChange({ ...form, productUrlUs: e.target.value })}
@@ -170,6 +186,7 @@ export function PurchaseFormDialog({
             <input
               id="f-url-jp"
               type="text"
+              maxLength={1000}
               placeholder="https://www.amazon.co.jp/dp/..."
               value={form.productUrlJp}
               onChange={(e) => onChange({ ...form, productUrlJp: e.target.value })}
@@ -181,6 +198,7 @@ export function PurchaseFormDialog({
             <input
               id="f-kitamura"
               type="text"
+              maxLength={1000}
               placeholder="URLまたは仕入元メモ"
               value={form.kitamuraOther}
               onChange={(e) => onChange({ ...form, kitamuraOther: e.target.value })}
@@ -192,6 +210,7 @@ export function PurchaseFormDialog({
             <textarea
               id="f-memo"
               rows={2}
+              maxLength={2000}
               placeholder="外観・付属品・検品結果など"
               value={form.memo}
               onChange={(e) => onChange({ ...form, memo: e.target.value })}
