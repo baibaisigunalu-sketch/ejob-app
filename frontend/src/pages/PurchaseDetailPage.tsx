@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   adjustPurchaseQuantity,
   deletePurchase,
   fetchPurchaseById,
   togglePurchaseSold,
+  updatePurchase,
 } from '../api';
-import type { AuthUser, Purchase } from '../types';
+import { PurchaseFormDialog } from '../components/PurchaseFormDialog';
+import type { AuthUser, Purchase, PurchasePayload } from '../types';
 
 interface PurchaseDetailPageProps {
   user: AuthUser;
@@ -32,6 +34,42 @@ function formatUsd(value: number | null): string {
   })}`;
 }
 
+function toPayload(p: Purchase): PurchasePayload {
+  return {
+    purchaseDate: p.purchaseDate,
+    supplier: p.supplier ?? '',
+    brand: p.brand ?? '',
+    itemName: p.itemName,
+    quantity: p.quantity,
+    purchasePriceJpy: p.purchasePriceJpy,
+    expectedSalePriceUsd: p.expectedSalePriceUsd,
+    asin: p.asin ?? '',
+    sku: p.sku ?? '',
+    productUrlUs: p.productUrlUs ?? '',
+    productUrlJp: p.productUrlJp ?? '',
+    kitamuraOther: p.kitamuraOther ?? '',
+    memo: p.memo ?? '',
+    sold: p.sold,
+  };
+}
+
+const EMPTY_FORM: PurchasePayload = {
+  purchaseDate: '',
+  supplier: '',
+  brand: '',
+  itemName: '',
+  quantity: 1,
+  purchasePriceJpy: 0,
+  expectedSalePriceUsd: null,
+  asin: '',
+  sku: '',
+  productUrlUs: '',
+  productUrlJp: '',
+  kitamuraOther: '',
+  memo: '',
+  sold: false,
+};
+
 export function PurchaseDetailPage({ user }: PurchaseDetailPageProps) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -43,6 +81,11 @@ export function PurchaseDetailPage({ user }: PurchaseDetailPageProps) {
   const [loading, setLoading] = useState(isValidId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const [form, setForm] = useState<PurchasePayload>(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isValidId) return;
@@ -94,6 +137,34 @@ export function PurchaseDetailPage({ user }: PurchaseDetailPageProps) {
       setError(err instanceof Error ? err.message : '在庫数の更新に失敗しました');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleOpenEdit = () => {
+    if (!purchase) return;
+    setForm(toPayload(purchase));
+    setFormError(null);
+    dialogRef.current?.showModal();
+  };
+
+  const handleCloseEdit = () => {
+    setFormError(null);
+    dialogRef.current?.close();
+  };
+
+  const handleEditSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!purchase || !form) return;
+    setSaving(true);
+    setFormError(null);
+    try {
+      const updated = await updatePurchase(purchase.id, form);
+      setPurchase(updated);
+      handleCloseEdit();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : '更新に失敗しました');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -182,6 +253,14 @@ export function PurchaseDetailPage({ user }: PurchaseDetailPageProps) {
                   aria-pressed={purchase.sold}
                 >
                   {purchase.sold ? '✓ 販売済（暗転）' : '未販売'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={busy}
+                  onClick={handleOpenEdit}
+                >
+                  編集
                 </button>
                 <button
                   type="button"
@@ -320,6 +399,17 @@ export function PurchaseDetailPage({ user }: PurchaseDetailPageProps) {
           </section>
         )}
       </main>
+
+      <PurchaseFormDialog
+        dialogRef={dialogRef}
+        editingId={purchase?.id ?? null}
+        form={form}
+        saving={saving}
+        formError={formError}
+        onChange={setForm}
+        onClose={handleCloseEdit}
+        onSubmit={handleEditSubmit}
+      />
     </div>
   );
 }
