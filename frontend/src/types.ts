@@ -1,3 +1,11 @@
+export interface AuthUser {
+  id: number;
+  username: string;
+  email: string;
+  displayName: string;
+  role: string;
+}
+
 export interface Purchase {
   id: number;
   purchaseDate: string; // YYYY-MM-DD
