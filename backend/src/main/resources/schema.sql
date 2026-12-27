@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS purchases (
     product_url_jp          VARCHAR(1000),
     kitamura_other          VARCHAR(1000),
     memo                    VARCHAR(2000),
+    sold                    BOOLEAN        NOT NULL DEFAULT FALSE,
     created_at              TIMESTAMP      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at              TIMESTAMP      NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -22,3 +23,4 @@ CREATE TABLE IF NOT EXISTS purchases (
 CREATE INDEX IF NOT EXISTS idx_purchases_purchase_date ON purchases (purchase_date);
 CREATE INDEX IF NOT EXISTS idx_purchases_asin ON purchases (asin);
 CREATE INDEX IF NOT EXISTS idx_purchases_sku ON purchases (sku);
+CREATE INDEX IF NOT EXISTS idx_purchases_sold ON purchases (sold);

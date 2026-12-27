@@ -59,6 +59,9 @@ public class Purchase {
 	@Column(name = "memo", length = 2000)
 	private String memo;
 
+	@Column(name = "sold", nullable = false)
+	private Boolean sold = Boolean.FALSE;
+
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private LocalDateTime createdAt;
 
@@ -70,16 +73,21 @@ public class Purchase {
 		LocalDateTime now = LocalDateTime.now();
 		this.createdAt = now;
 		this.updatedAt = now;
-		if (this.quantity == null) {
-			this.quantity = 1;
-		}
+		applyDefaults();
 	}
 
 	@PreUpdate
 	void onUpdate() {
 		this.updatedAt = LocalDateTime.now();
+		applyDefaults();
+	}
+
+	private void applyDefaults() {
 		if (this.quantity == null) {
 			this.quantity = 1;
+		}
+		if (this.sold == null) {
+			this.sold = Boolean.FALSE;
 		}
 	}
 
@@ -193,6 +201,14 @@ public class Purchase {
 
 	public void setMemo(String memo) {
 		this.memo = memo;
+	}
+
+	public Boolean getSold() {
+		return sold;
+	}
+
+	public void setSold(Boolean sold) {
+		this.sold = sold;
 	}
 
 	public LocalDateTime getCreatedAt() {

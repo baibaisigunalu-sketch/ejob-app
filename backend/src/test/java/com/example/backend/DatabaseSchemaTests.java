@@ -56,6 +56,7 @@ class DatabaseSchemaTests {
 				"PRODUCT_URL_JP",
 				"KITAMURA_OTHER",
 				"MEMO",
+				"SOLD",
 				"CREATED_AT",
 				"UPDATED_AT");
 	}
@@ -67,7 +68,7 @@ class DatabaseSchemaTests {
 		purchase.setSupplier("カメラのキタムラ");
 		purchase.setBrand("Nikon");
 		purchase.setItemName("Nikon FM2 フィルムカメラ");
-		purchase.setQuantity(1);
+		purchase.setQuantity(2);
 		purchase.setPurchasePriceJpy(25000);
 		purchase.setExpectedSalePriceUsd(new BigDecimal("320.00"));
 		purchase.setAsin("B000000001");
@@ -80,6 +81,7 @@ class DatabaseSchemaTests {
 		Purchase saved = purchaseRepository.save(purchase);
 
 		assertThat(saved.getId()).isNotNull();
+		assertThat(saved.getSold()).isFalse();
 		assertThat(purchaseRepository.findByAsin("B000000001")).hasSize(1);
 		assertThat(purchaseRepository.findBySku("NK-FM2-001")).hasSize(1);
 	}
