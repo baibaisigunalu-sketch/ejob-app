@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.example.backend.entity.Purchase;
 import com.example.backend.repository.PurchaseRepository;
+import com.example.backend.repository.UserRepository;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -28,6 +29,9 @@ class DatabaseSchemaTests {
 
 	@Autowired
 	private PurchaseRepository purchaseRepository;
+
+	@Autowired
+	private UserRepository userRepository;
 
 	@Test
 	void purchasesTableAndAllRequestedColumnsExistInH2() throws Exception {
@@ -153,6 +157,30 @@ class DatabaseSchemaTests {
 		missingName.setItemName(null);
 		assertThatThrownBy(() -> purchaseRepository.saveAndFlush(missingName))
 				.isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	@Test
+	void initialSeedDataIsLoadedForLoginAndLedgerVerification() {
+		assertThat(userRepository.findByUsername("admin"))
+				.isPresent()
+				.get()
+				.satisfies(u -> {
+					assertThat(u.getRole()).isEqualTo("ADMIN");
+					assertThat(u.getEnabled()).isTrue();
+				});
+		assertThat(userRepository.findByUsername("demo"))
+				.isPresent()
+				.get()
+				.satisfies(u -> {
+					assertThat(u.getRole()).isEqualTo("USER");
+					assertThat(u.getEnabled()).isTrue();
+				});
+
+		var allPurchases = purchaseRepository.findAllByOrderByPurchaseDateDescIdDesc();
+		assertThat(allPurchases).hasSize(10);
+		assertThat(allPurchases).anyMatch(p -> Boolean.TRUE.equals(p.getSold()));
+		assertThat(allPurchases).anyMatch(p -> p.getQuantity() > 1);
+		assertThat(allPurchases).anyMatch(p -> p.getSku() == null);
 	}
 
 	private Purchase basePurchase(String sku) {
