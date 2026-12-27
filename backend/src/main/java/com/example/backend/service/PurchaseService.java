@@ -1,6 +1,6 @@
 package com.example.backend.service;
 
-import com.example.backend.controller.PurchaseController.PurchaseRequest;
+import com.example.backend.dto.PurchaseRequest;
 import com.example.backend.entity.Purchase;
 import com.example.backend.repository.PurchaseRepository;
 import java.time.LocalDate;

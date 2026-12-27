@@ -1,6 +1,6 @@
 package com.example.backend.controller;
 
-import java.util.Map;
+import com.example.backend.dto.ErrorResponse;
 import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -14,24 +14,24 @@ import org.springframework.web.server.ResponseStatusException;
 public class ApiExceptionHandler {
 
 	@ExceptionHandler(MethodArgumentNotValidException.class)
-	public ResponseEntity<Map<String, String>> handleValidation(MethodArgumentNotValidException ex) {
+	public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException ex) {
 		String message = ex.getBindingResult().getFieldErrors().stream()
 				.map(err -> err.getField() + ": " + err.getDefaultMessage())
 				.collect(Collectors.joining(", "));
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-				.body(Map.of("message", message));
+				.body(new ErrorResponse(message));
 	}
 
 	@ExceptionHandler(DataIntegrityViolationException.class)
-	public ResponseEntity<Map<String, String>> handleConstraintViolation(DataIntegrityViolationException ex) {
+	public ResponseEntity<ErrorResponse> handleConstraintViolation(DataIntegrityViolationException ex) {
 		return ResponseEntity.status(HttpStatus.CONFLICT)
-				.body(Map.of("message", "データベース制約違反が発生しました（SKUの重複や必須項目・値の範囲を確認してください）"));
+				.body(new ErrorResponse("データベース制約違反が発生しました（SKUの重複や必須項目・値の範囲を確認してください）"));
 	}
 
 	@ExceptionHandler(ResponseStatusException.class)
-	public ResponseEntity<Map<String, String>> handleResponseStatus(ResponseStatusException ex) {
+	public ResponseEntity<ErrorResponse> handleResponseStatus(ResponseStatusException ex) {
 		String message = ex.getReason() != null ? ex.getReason() : ex.getMessage();
 		return ResponseEntity.status(ex.getStatusCode())
-				.body(Map.of("message", message));
+				.body(new ErrorResponse(message));
 	}
 }

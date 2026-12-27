@@ -1,8 +1,9 @@
 package com.example.backend.controller;
 
+import com.example.backend.dto.LoginRequest;
+import com.example.backend.dto.LoginResponse;
 import com.example.backend.service.AuthService;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -23,18 +24,5 @@ public class AuthController {
 	@PostMapping("/login")
 	public LoginResponse login(@Valid @RequestBody LoginRequest request) {
 		return authService.login(request.username(), request.password());
-	}
-
-	public record LoginRequest(
-			@NotBlank String username,
-			@NotBlank String password) {
-	}
-
-	public record LoginResponse(
-			Long id,
-			String username,
-			String email,
-			String displayName,
-			String role) {
 	}
 }

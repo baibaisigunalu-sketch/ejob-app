@@ -1,6 +1,6 @@
 package com.example.backend.service;
 
-import com.example.backend.controller.AuthController.LoginResponse;
+import com.example.backend.dto.LoginResponse;
 import com.example.backend.entity.User;
 import com.example.backend.repository.UserRepository;
 import java.nio.charset.StandardCharsets;

@@ -3,7 +3,7 @@ package com.example.backend;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.example.backend.controller.PurchaseController.PurchaseRequest;
+import com.example.backend.dto.PurchaseRequest;
 import com.example.backend.entity.Purchase;
 import com.example.backend.service.PurchaseService;
 import java.math.BigDecimal;

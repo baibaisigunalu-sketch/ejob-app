@@ -1,12 +1,14 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { loginWithJson } from '../api';
 import type { AuthUser } from '../types';
 
-interface LoginScreenProps {
+interface LoginPageProps {
   onLoginSuccess: (user: AuthUser) => void;
 }
 
-export function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
+export function LoginPage({ onLoginSuccess }: LoginPageProps) {
+  const navigate = useNavigate();
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('admin1234');
   const [submitting, setSubmitting] = useState(false);
@@ -19,6 +21,7 @@ export function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
     try {
       const user = await loginWithJson(username.trim(), password);
       onLoginSuccess(user);
+      navigate('/', { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'ログインに失敗しました');
     } finally {

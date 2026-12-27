@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.example.backend.controller.PurchaseController;
-import com.example.backend.controller.PurchaseController.PurchaseRequest;
-import com.example.backend.controller.PurchaseController.QuantityRequest;
+import com.example.backend.dto.PurchaseRequest;
+import com.example.backend.dto.QuantityRequest;
 import com.example.backend.entity.Purchase;
 import java.math.BigDecimal;
 import java.time.LocalDate;

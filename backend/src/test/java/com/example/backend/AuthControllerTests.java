@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.example.backend.controller.AuthController;
-import com.example.backend.controller.AuthController.LoginRequest;
-import com.example.backend.controller.AuthController.LoginResponse;
+import com.example.backend.dto.LoginRequest;
+import com.example.backend.dto.LoginResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
