@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -21,19 +22,37 @@ class AuthControllerTests {
 	private AuthController authController;
 
 	@Test
-	void loginSucceedsWithSeededAdminUsernameAndDemoEmail() {
-		LoginResponse admin = authController.login(new LoginRequest("admin", "admin1234"));
+	void loginMeAndLogoutLifecycleWorks() {
+		MockHttpServletRequest request = new MockHttpServletRequest();
+
+		assertThatThrownBy(() -> authController.me(request))
+				.isInstanceOf(ResponseStatusException.class)
+				.extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+				.isEqualTo(HttpStatus.UNAUTHORIZED);
+
+		LoginResponse admin = authController.login(new LoginRequest("admin", "admin1234"), request);
 		assertThat(admin.username()).isEqualTo("admin");
 		assertThat(admin.role()).isEqualTo("ADMIN");
 
-		LoginResponse demo = authController.login(new LoginRequest("demo@ejob-app.local", "demo1234"));
+		LoginResponse me = authController.me(request);
+		assertThat(me.username()).isEqualTo("admin");
+
+		authController.logout(request);
+		assertThatThrownBy(() -> authController.me(request))
+				.isInstanceOf(ResponseStatusException.class)
+				.extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+				.isEqualTo(HttpStatus.UNAUTHORIZED);
+
+		MockHttpServletRequest demoReq = new MockHttpServletRequest();
+		LoginResponse demo = authController.login(new LoginRequest("demo@ejob-app.local", "demo1234"), demoReq);
 		assertThat(demo.username()).isEqualTo("demo");
 		assertThat(demo.role()).isEqualTo("USER");
 	}
 
 	@Test
 	void loginRejectsWrongPasswordWithUnauthorized() {
-		assertThatThrownBy(() -> authController.login(new LoginRequest("admin", "wrongpass")))
+		MockHttpServletRequest request = new MockHttpServletRequest();
+		assertThatThrownBy(() -> authController.login(new LoginRequest("admin", "wrongpass"), request))
 				.isInstanceOf(ResponseStatusException.class)
 				.extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
 				.isEqualTo(HttpStatus.UNAUTHORIZED);

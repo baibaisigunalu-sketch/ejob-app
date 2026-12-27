@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { useCallback, useState } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { LedgerPage } from './pages/LedgerPage';
 import { LoginPage } from './pages/LoginPage';
+import { MemberPage } from './pages/MemberPage';
 import type { AuthUser } from './types';
 import './App.css';
 
@@ -19,49 +20,45 @@ function loadStoredUser(): AuthUser | null {
 export default function App() {
   const [user, setUser] = useState<AuthUser | null>(() => loadStoredUser());
 
-  const handleLoginSuccess = (loggedInUser: AuthUser) => {
+  const handleLoginSuccess = useCallback((loggedInUser: AuthUser) => {
     setUser(loggedInUser);
     try {
       window.sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedInUser));
     } catch {
       // ignore storage errors
     }
-  };
+  }, []);
 
-  const handleLogout = () => {
+  const handleLogout = useCallback(() => {
     setUser(null);
     try {
       window.sessionStorage.removeItem(AUTH_STORAGE_KEY);
     } catch {
       // ignore storage errors
     }
-  };
+  }, []);
 
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route
-          path="/login"
-          element={
-            user ? (
-              <Navigate to="/" replace />
-            ) : (
-              <LoginPage onLoginSuccess={handleLoginSuccess} />
-            )
-          }
-        />
-        <Route
-          path="/"
-          element={
-            user ? (
-              <LedgerPage user={user} onLogout={handleLogout} />
-            ) : (
-              <Navigate to="/login" replace />
-            )
-          }
-        />
-        <Route path="*" element={<Navigate to={user ? '/' : '/login'} replace />} />
-      </Routes>
-    </BrowserRouter>
+    <Routes>
+      <Route
+        path="/login"
+        element={<LoginPage onLoginSuccess={handleLoginSuccess} />}
+      />
+      <Route
+        path="/member"
+        element={<MemberPage onUserSynced={handleLoginSuccess} onLogout={handleLogout} />}
+      />
+      <Route
+        path="/"
+        element={
+          user ? (
+            <LedgerPage user={user} onLogout={handleLogout} />
+          ) : (
+            <Navigate to="/login" replace />
+          )
+        }
+      />
+      <Route path="*" element={<Navigate to={user ? '/' : '/login'} replace />} />
+    </Routes>
   );
 }

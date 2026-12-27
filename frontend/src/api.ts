@@ -6,22 +6,33 @@ import {
   apiPostJson,
   apiPutJson,
 } from './client';
-import type { Purchase, PurchasePayload } from './types';
+import type { AuthUser, Purchase, PurchasePayload } from './types';
 
 const BASE = '/api/purchases';
+
+export class ApiError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
 
 async function parseJson<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const text = await res.text();
+    let message = text || `HTTP ${res.status}`;
     try {
       const parsed = JSON.parse(text) as { message?: string };
       if (parsed.message) {
-        throw new Error(parsed.message);
+        message = parsed.message;
       }
     } catch {
-      // fallback to raw text
+      // keep raw text
     }
-    throw new Error(text || `HTTP ${res.status}`);
+    throw new ApiError(res.status, message);
   }
   return res.json() as Promise<T>;
 }
@@ -64,28 +75,29 @@ export async function deletePurchase(id: number): Promise<void> {
   const res = await apiDelete(`${BASE}/${id}`);
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(text || `HTTP ${res.status}`);
+    throw new ApiError(res.status, text || `HTTP ${res.status}`);
   }
 }
 
-export async function loginWithJson(username: string, password: string) {
-  const res = await apiPostJson('/api/auth/login', { username, password });
-  return parseJson<{
-    id: number;
-    username: string;
-    email: string;
-    displayName: string;
-    role: string;
-  }>(res);
+export async function fetchCurrentUser(): Promise<AuthUser> {
+  const res = await apiGet('/api/auth/me');
+  return parseJson<AuthUser>(res);
 }
 
-export async function loginWithForm(username: string, password: string) {
+export async function loginWithJson(username: string, password: string): Promise<AuthUser> {
+  const res = await apiPostJson('/api/auth/login', { username, password });
+  return parseJson<AuthUser>(res);
+}
+
+export async function loginWithForm(username: string, password: string): Promise<AuthUser> {
   const res = await apiPostForm('/api/auth/login', { username, password });
-  return parseJson<{
-    id: number;
-    username: string;
-    email: string;
-    displayName: string;
-    role: string;
-  }>(res);
+  return parseJson<AuthUser>(res);
+}
+
+export async function logoutApi(): Promise<void> {
+  const res = await apiPostJson('/api/auth/logout', {});
+  if (!res.ok) {
+    const text = await res.text();
+    throw new ApiError(res.status, text || `HTTP ${res.status}`);
+  }
 }

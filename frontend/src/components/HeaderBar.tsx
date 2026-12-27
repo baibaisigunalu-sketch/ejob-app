@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { logoutApi } from '../api';
 import type { AuthUser } from '../types';
 
 interface HeaderBarProps {
@@ -26,6 +28,7 @@ export function HeaderBar({
   onOpenCreate,
   onLogout,
 }: HeaderBarProps) {
+  const navigate = useNavigate();
   const [rateText, setRateText] = useState<string>(() => usdRate.toFixed(1));
 
   const adjustRate = (delta: number) => {
@@ -49,10 +52,19 @@ export function HeaderBar({
     setRateText(usdRate.toFixed(1));
   };
 
+  const handleLogoutClick = async () => {
+    try {
+      await logoutApi();
+    } finally {
+      onLogout();
+      navigate('/login', { replace: true });
+    }
+  };
+
   return (
     <header className="topbar">
       <div className="topbar-inner">
-        <div className="brand">
+        <Link to="/" className="brand brand-link">
           <div className="brand-icon" aria-hidden="true">
             EJ
           </div>
@@ -60,7 +72,7 @@ export function HeaderBar({
             <h1 className="brand-title">ejob-app</h1>
             <p className="brand-sub">個人輸出物販 仕入れ台帳</p>
           </div>
-        </div>
+        </Link>
 
         <div className="search-box">
           <span className="search-icon" aria-hidden="true">
@@ -114,8 +126,10 @@ export function HeaderBar({
             + 新規仕入れ登録
           </button>
           <div className="user-chip">
-            <span className="user-chip-name">{user.displayName}</span>
-            <button type="button" className="icon-action" onClick={onLogout}>
+            <Link to="/member" className="user-chip-link">
+              {user.displayName}
+            </Link>
+            <button type="button" className="icon-action" onClick={handleLogoutClick}>
               ログアウト
             </button>
           </div>
