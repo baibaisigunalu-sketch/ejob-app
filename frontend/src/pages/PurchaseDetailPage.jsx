@@ -6,27 +6,21 @@ import {
   fetchPurchaseById,
   togglePurchaseSold,
   updatePurchase,
-} from '../api';
-import { PurchaseFormDialog } from '../components/PurchaseFormDialog';
-import type { AuthUser, Purchase, PurchasePayload } from '../types';
-
-interface PurchaseDetailPageProps {
-  user: AuthUser;
-  onLogout: () => void;
-}
+} from '../api.js';
+import { PurchaseFormDialog } from '../components/PurchaseFormDialog.jsx';
 
 const DEFAULT_USD_RATE = 160.0;
 
-function isHttpUrl(value: string | null): value is string {
+function isHttpUrl(value) {
   if (!value) return false;
   return /^https?:\/\//i.test(value.trim());
 }
 
-function formatJpy(value: number): string {
+function formatJpy(value) {
   return `¥${Math.round(value).toLocaleString('ja-JP')}`;
 }
 
-function formatUsd(value: number | null): string {
+function formatUsd(value) {
   if (value === null || value === undefined) return '—';
   return `$${Number(value).toLocaleString('en-US', {
     minimumFractionDigits: 2,
@@ -34,7 +28,7 @@ function formatUsd(value: number | null): string {
   })}`;
 }
 
-function toPayload(p: Purchase): PurchasePayload {
+function toPayload(p) {
   return {
     purchaseDate: p.purchaseDate,
     supplier: p.supplier ?? '',
@@ -53,7 +47,7 @@ function toPayload(p: Purchase): PurchasePayload {
   };
 }
 
-const EMPTY_FORM: PurchasePayload = {
+const EMPTY_FORM = {
   purchaseDate: '',
   supplier: '',
   brand: '',
@@ -70,22 +64,22 @@ const EMPTY_FORM: PurchasePayload = {
   sold: false,
 };
 
-export function PurchaseDetailPage({ user }: PurchaseDetailPageProps) {
-  const { id } = useParams<{ id: string }>();
+export function PurchaseDetailPage({ user }) {
+  const { id } = useParams();
   const navigate = useNavigate();
 
   const numericId = id ? Number(id) : Number.NaN;
   const isValidId = Number.isInteger(numericId) && numericId > 0;
 
-  const [purchase, setPurchase] = useState<Purchase | null>(null);
+  const [purchase, setPurchase] = useState(null);
   const [loading, setLoading] = useState(isValidId);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(null);
 
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
-  const [form, setForm] = useState<PurchasePayload>(EMPTY_FORM);
+  const dialogRef = useRef(null);
+  const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState(null);
 
   useEffect(() => {
     if (!isValidId) return;
@@ -126,7 +120,7 @@ export function PurchaseDetailPage({ user }: PurchaseDetailPageProps) {
     }
   };
 
-  const handleAdjustQuantity = async (delta: number) => {
+  const handleAdjustQuantity = async (delta) => {
     if (!purchase || (delta < 0 && purchase.quantity <= 0)) return;
     setBusy(true);
     setError(null);
@@ -152,9 +146,9 @@ export function PurchaseDetailPage({ user }: PurchaseDetailPageProps) {
     dialogRef.current?.close();
   };
 
-  const handleEditSubmit = async (e: React.FormEvent) => {
+  const handleEditSubmit = async (e) => {
     e.preventDefault();
-    if (!purchase || !form) return;
+    if (!purchase) return;
     setSaving(true);
     setFormError(null);
     try {
@@ -184,7 +178,7 @@ export function PurchaseDetailPage({ user }: PurchaseDetailPageProps) {
   const calcQty = purchase ? Math.max(1, purchase.quantity) : 1;
   const totalCostJpy = purchase ? purchase.purchasePriceJpy * calcQty : 0;
   const expectedSalesJpy =
-    purchase && purchase.expectedSalePriceUsd !== null
+    purchase && purchase.expectedSalePriceUsd !== null && purchase.expectedSalePriceUsd !== undefined
       ? Number(purchase.expectedSalePriceUsd) * calcQty * DEFAULT_USD_RATE
       : null;
   const estimatedProfitJpy =

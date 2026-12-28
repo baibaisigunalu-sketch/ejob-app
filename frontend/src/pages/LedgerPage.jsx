@@ -6,13 +6,12 @@ import {
   fetchPurchases,
   togglePurchaseSold,
   updatePurchase,
-} from '../api';
-import { HeaderBar } from '../components/HeaderBar';
-import { KpiSummary } from '../components/KpiSummary';
-import { PeriodBar } from '../components/PeriodBar';
-import { PurchaseFormDialog } from '../components/PurchaseFormDialog';
-import { PurchaseTable } from '../components/PurchaseTable';
-import type { AuthUser, PeriodMode, Purchase, PurchasePayload, SoldFilter } from '../types';
+} from '../api.js';
+import { HeaderBar } from '../components/HeaderBar.jsx';
+import { KpiSummary } from '../components/KpiSummary.jsx';
+import { PeriodBar } from '../components/PeriodBar.jsx';
+import { PurchaseFormDialog } from '../components/PurchaseFormDialog.jsx';
+import { PurchaseTable } from '../components/PurchaseTable.jsx';
 
 const INITIAL_NOW = new Date();
 const TODAY = INITIAL_NOW.toISOString().slice(0, 10);
@@ -20,7 +19,7 @@ const INITIAL_YEAR = INITIAL_NOW.getFullYear();
 const INITIAL_MONTH = INITIAL_NOW.getMonth() + 1;
 const INITIAL_DAY = INITIAL_NOW.getDate();
 
-function emptyForm(defaultDate: string): PurchasePayload {
+function emptyForm(defaultDate) {
   return {
     purchaseDate: defaultDate,
     supplier: '',
@@ -39,35 +38,30 @@ function emptyForm(defaultDate: string): PurchasePayload {
   };
 }
 
-interface LedgerPageProps {
-  user: AuthUser;
-  onLogout: () => void;
-}
+export function LedgerPage({ user, onLogout }) {
+  const [periodMode, setPeriodMode] = useState('month');
+  const [selectedYear, setSelectedYear] = useState(INITIAL_YEAR);
+  const [selectedMonth, setSelectedMonth] = useState(INITIAL_MONTH);
+  const [soldFilter, setSoldFilter] = useState('all');
+  const [searchText, setSearchText] = useState('');
+  const [usdRate, setUsdRate] = useState(160.0);
 
-export function LedgerPage({ user, onLogout }: LedgerPageProps) {
-  const [periodMode, setPeriodMode] = useState<PeriodMode>('month');
-  const [selectedYear, setSelectedYear] = useState<number>(INITIAL_YEAR);
-  const [selectedMonth, setSelectedMonth] = useState<number>(INITIAL_MONTH);
-  const [soldFilter, setSoldFilter] = useState<SoldFilter>('all');
-  const [searchText, setSearchText] = useState<string>('');
-  const [usdRate, setUsdRate] = useState<number>(160.0);
+  const [purchases, setPurchases] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [busyIds, setBusyIds] = useState(() => new Set());
 
-  const [purchases, setPurchases] = useState<Purchase[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
-  const [busyIds, setBusyIds] = useState<Set<number>>(new Set());
-
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [form, setForm] = useState<PurchasePayload>(() => emptyForm(TODAY));
-  const [saving, setSaving] = useState<boolean>(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  const dialogRef = useRef(null);
+  const [editingId, setEditingId] = useState(null);
+  const [form, setForm] = useState(() => emptyForm(TODAY));
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState(null);
 
   const loadPurchases = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const params: { year?: number; month?: number; q?: string } = {};
+      const params = {};
       if (periodMode === 'month') {
         params.year = selectedYear;
         params.month = selectedMonth;
@@ -118,7 +112,7 @@ export function LedgerPage({ user, onLogout }: LedgerPageProps) {
         activeQty += qty;
       }
       totalCostJpy += p.purchasePriceJpy * calcQty;
-      if (p.expectedSalePriceUsd !== null) {
+      if (p.expectedSalePriceUsd !== null && p.expectedSalePriceUsd !== undefined) {
         totalExpectedUsd += Number(p.expectedSalePriceUsd) * calcQty;
       }
     }
@@ -142,14 +136,14 @@ export function LedgerPage({ user, onLogout }: LedgerPageProps) {
   }, [purchases, usdRate]);
 
   const yearOptions = useMemo(() => {
-    const list: number[] = [];
+    const list = [];
     for (let y = 2025; y <= 2035; y += 1) {
       list.push(y);
     }
     return list;
   }, []);
 
-  const shiftPeriod = (direction: -1 | 1) => {
+  const shiftPeriod = (direction) => {
     if (periodMode === 'year') {
       setSelectedYear((y) => Math.min(2035, Math.max(2025, y + direction)));
       return;
@@ -172,7 +166,7 @@ export function LedgerPage({ user, onLogout }: LedgerPageProps) {
     }
   };
 
-  const withBusy = async (id: number, fn: () => Promise<void>) => {
+  const withBusy = async (id, fn) => {
     setBusyIds((prev) => new Set(prev).add(id));
     try {
       await fn();
@@ -187,14 +181,14 @@ export function LedgerPage({ user, onLogout }: LedgerPageProps) {
     }
   };
 
-  const handleToggleSold = (purchase: Purchase) => {
+  const handleToggleSold = (purchase) => {
     void withBusy(purchase.id, async () => {
       const updated = await togglePurchaseSold(purchase.id, !purchase.sold);
       setPurchases((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
     });
   };
 
-  const handleAdjustQuantity = (purchase: Purchase, delta: number) => {
+  const handleAdjustQuantity = (purchase, delta) => {
     if (delta < 0 && purchase.quantity <= 0) return;
     void withBusy(purchase.id, async () => {
       const updated = await adjustPurchaseQuantity(purchase.id, delta);
@@ -202,7 +196,7 @@ export function LedgerPage({ user, onLogout }: LedgerPageProps) {
     });
   };
 
-  const handleDelete = (purchase: Purchase) => {
+  const handleDelete = (purchase) => {
     if (!window.confirm(`「${purchase.itemName}」を削除しますか？`)) return;
     void withBusy(purchase.id, async () => {
       await deletePurchase(purchase.id);
@@ -223,7 +217,7 @@ export function LedgerPage({ user, onLogout }: LedgerPageProps) {
     dialogRef.current?.showModal();
   };
 
-  const openEditDialog = (purchase: Purchase) => {
+  const openEditDialog = (purchase) => {
     setEditingId(purchase.id);
     setForm({
       purchaseDate: purchase.purchaseDate,
@@ -250,7 +244,7 @@ export function LedgerPage({ user, onLogout }: LedgerPageProps) {
     dialogRef.current?.close();
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setSaving(true);
     setFormError(null);
@@ -286,7 +280,7 @@ export function LedgerPage({ user, onLogout }: LedgerPageProps) {
       'キタムラ他',
       'メモ',
     ];
-    const escape = (val: unknown) => {
+    const escape = (val) => {
       const str = val === null || val === undefined ? '' : String(val);
       return `"${str.replace(/"/g, '""')}"`;
     };

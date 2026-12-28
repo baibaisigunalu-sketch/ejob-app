@@ -1,18 +1,3 @@
-import type { PeriodMode } from '../types';
-
-interface PeriodBarProps {
-  periodMode: PeriodMode;
-  selectedYear: number;
-  selectedMonth: number;
-  yearOptions: number[];
-  periodHeading: string;
-  totalCount: number;
-  onPeriodModeChange: (mode: PeriodMode) => void;
-  onYearChange: (year: number) => void;
-  onMonthChange: (month: number) => void;
-  onShiftPeriod: (direction: -1 | 1) => void;
-}
-
 export function PeriodBar({
   periodMode,
   selectedYear,
@@ -24,7 +9,7 @@ export function PeriodBar({
   onYearChange,
   onMonthChange,
   onShiftPeriod,
-}: PeriodBarProps) {
+}) {
   return (
     <section className="period-bar" aria-label="表示期間の切り替え">
       <div className="period-left">

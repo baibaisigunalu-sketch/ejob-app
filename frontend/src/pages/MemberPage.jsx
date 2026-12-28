@@ -1,18 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ApiError, fetchCurrentUser, logoutApi } from '../api';
-import type { AuthUser } from '../types';
+import { ApiError, fetchCurrentUser, logoutApi } from '../api.js';
 
-interface MemberPageProps {
-  onUserSynced: (user: AuthUser) => void;
-  onLogout: () => void;
-}
-
-export function MemberPage({ onUserSynced, onLogout }: MemberPageProps) {
+export function MemberPage({ onUserSynced, onLogout }) {
   const navigate = useNavigate();
-  const [member, setMember] = useState<AuthUser | null>(null);
+  const [member, setMember] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
     let active = true;

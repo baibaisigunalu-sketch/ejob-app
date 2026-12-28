@@ -1,17 +1,3 @@
-import type { RefObject } from 'react';
-import type { PurchasePayload } from '../types';
-
-interface PurchaseFormDialogProps {
-  dialogRef: RefObject<HTMLDialogElement | null>;
-  editingId: number | null;
-  form: PurchasePayload;
-  saving: boolean;
-  formError: string | null;
-  onChange: (next: PurchasePayload) => void;
-  onClose: () => void;
-  onSubmit: (e: React.FormEvent) => void;
-}
-
 export function PurchaseFormDialog({
   dialogRef,
   editingId,
@@ -21,7 +7,7 @@ export function PurchaseFormDialog({
   onChange,
   onClose,
   onSubmit,
-}: PurchaseFormDialogProps) {
+}) {
   return (
     <dialog
       ref={dialogRef}

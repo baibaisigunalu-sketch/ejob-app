@@ -1,27 +1,26 @@
 import { useCallback, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { LedgerPage } from './pages/LedgerPage';
-import { LoginPage } from './pages/LoginPage';
-import { MemberPage } from './pages/MemberPage';
-import { PurchaseDetailPage } from './pages/PurchaseDetailPage';
-import type { AuthUser } from './types';
+import { LedgerPage } from './pages/LedgerPage.jsx';
+import { LoginPage } from './pages/LoginPage.jsx';
+import { MemberPage } from './pages/MemberPage.jsx';
+import { PurchaseDetailPage } from './pages/PurchaseDetailPage.jsx';
 import './App.css';
 
 const AUTH_STORAGE_KEY = 'ejob_auth_user';
 
-function loadStoredUser(): AuthUser | null {
+function loadStoredUser() {
   try {
     const raw = window.sessionStorage.getItem(AUTH_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as AuthUser) : null;
+    return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
 }
 
 export default function App() {
-  const [user, setUser] = useState<AuthUser | null>(() => loadStoredUser());
+  const [user, setUser] = useState(() => loadStoredUser());
 
-  const handleLoginSuccess = useCallback((loggedInUser: AuthUser) => {
+  const handleLoginSuccess = useCallback((loggedInUser) => {
     setUser(loggedInUser);
     try {
       window.sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(loggedInUser));

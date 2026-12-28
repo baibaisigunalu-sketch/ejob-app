@@ -1,18 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { logoutApi } from '../api';
-import type { AuthUser } from '../types';
-
-interface HeaderBarProps {
-  user: AuthUser;
-  searchText: string;
-  usdRate: number;
-  onSearchChange: (value: string) => void;
-  onUsdRateChange: (value: number) => void;
-  onExportCsv: () => void;
-  onOpenCreate: () => void;
-  onLogout: () => void;
-}
+import { logoutApi } from '../api.js';
 
 const MIN_RATE = 50;
 const MAX_RATE = 500;
@@ -27,11 +15,11 @@ export function HeaderBar({
   onExportCsv,
   onOpenCreate,
   onLogout,
-}: HeaderBarProps) {
+}) {
   const navigate = useNavigate();
-  const [rateText, setRateText] = useState<string>(() => usdRate.toFixed(1));
+  const [rateText, setRateText] = useState(() => usdRate.toFixed(1));
 
-  const adjustRate = (delta: number) => {
+  const adjustRate = (delta) => {
     const next = Math.min(
       MAX_RATE,
       Math.max(MIN_RATE, Math.round((usdRate + delta) * 10) / 10),
@@ -40,7 +28,7 @@ export function HeaderBar({
     setRateText(next.toFixed(1));
   };
 
-  const handleRateInput = (raw: string) => {
+  const handleRateInput = (raw) => {
     setRateText(raw);
     const parsed = Number.parseFloat(raw);
     if (!Number.isNaN(parsed) && parsed >= MIN_RATE && parsed <= MAX_RATE) {

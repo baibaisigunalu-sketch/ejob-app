@@ -1,32 +1,15 @@
 import { Link } from 'react-router-dom';
-import type { Purchase, SoldFilter } from '../types';
 
-interface PurchaseTableProps {
-  periodHeading: string;
-  purchases: Purchase[];
-  totalCount: number;
-  activeCount: number;
-  soldCount: number;
-  soldFilter: SoldFilter;
-  loading: boolean;
-  busyIds: Set<number>;
-  onSoldFilterChange: (filter: SoldFilter) => void;
-  onToggleSold: (purchase: Purchase) => void;
-  onAdjustQuantity: (purchase: Purchase, delta: number) => void;
-  onEdit: (purchase: Purchase) => void;
-  onDelete: (purchase: Purchase) => void;
-}
-
-function isHttpUrl(value: string | null): value is string {
+function isHttpUrl(value) {
   if (!value) return false;
   return /^https?:\/\//i.test(value.trim());
 }
 
-function formatJpy(value: number): string {
+function formatJpy(value) {
   return `¥${Math.round(value).toLocaleString('ja-JP')}`;
 }
 
-function formatUsd(value: number | null): string {
+function formatUsd(value) {
   if (value === null || value === undefined) return '—';
   return `$${Number(value).toLocaleString('en-US', {
     minimumFractionDigits: 2,
@@ -48,7 +31,7 @@ export function PurchaseTable({
   onAdjustQuantity,
   onEdit,
   onDelete,
-}: PurchaseTableProps) {
+}) {
   return (
     <section className="table-card">
       <div className="table-toolbar">

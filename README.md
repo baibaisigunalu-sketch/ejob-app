@@ -1,12 +1,12 @@
 # ejob-app
 
-React（TypeScript + Vite）フロントエンドと Java 21 + Spring Boot（H2 データベース）バックエンドのフルスタック構成リポジトリです。
+React（JavaScript + Vite）フロントエンドと Java 21 + Spring Boot（H2 データベース）バックエンドのフルスタック構成リポジトリです。
 
 ## ディレクトリ構成
 
 ```text
 ejob-app/
-├── frontend/   # React + TypeScript + Vite
+├── frontend/   # React + JavaScript + Vite
 └── backend/    # Java 21 + Spring Boot 4.2.1 + Spring Data JPA + H2
 ```
 

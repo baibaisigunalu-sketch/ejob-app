@@ -1,21 +1,8 @@
-interface KpiSummaryProps {
-  periodHeading: string;
-  usdRate: number;
-  totalItems: number;
-  totalQty: number;
-  activeQty: number;
-  soldCount: number;
-  totalCostJpy: number;
-  totalExpectedUsd: number;
-  estimatedProfitJpy: number;
-  profitMargin: number;
-}
-
-function formatJpy(value: number): string {
+function formatJpy(value) {
   return `¥${Math.round(value).toLocaleString('ja-JP')}`;
 }
 
-function formatUsd(value: number): string {
+function formatUsd(value) {
   return `$${value.toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -33,7 +20,7 @@ export function KpiSummary({
   totalExpectedUsd,
   estimatedProfitJpy,
   profitMargin,
-}: KpiSummaryProps) {
+}) {
   return (
     <section className="kpi-grid" aria-label="集計サマリー">
       <div className="kpi-card">
