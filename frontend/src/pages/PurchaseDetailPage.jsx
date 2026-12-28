@@ -235,6 +235,7 @@ export function PurchaseDetailPage({ user }) {
               <div>
                 <p className="detail-meta mono">
                   ID #{purchase.id} ・ 仕入日 {purchase.purchaseDate}
+                  {purchase.ownerName ? ` ・ 登録者 ${purchase.ownerName}` : ''}
                 </p>
                 <h2 className="detail-title">{purchase.itemName}</h2>
               </div>

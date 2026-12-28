@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -26,6 +27,7 @@ class PurchaseControllerTests {
 
 	@Test
 	void supportsCrudMonthlyYearlyFilteringSoldToggleAndQuantityAdjustment() {
+		MockHttpServletRequest request = new MockHttpServletRequest();
 		Purchase created = purchaseController.create(new PurchaseRequest(
 				LocalDate.of(2026, 8, 15),
 				"カメラのキタムラ",
@@ -40,7 +42,7 @@ class PurchaseControllerTests {
 				"https://www.amazon.co.jp/dp/B09TEST001",
 				"https://shop.kitamura.jp/",
 				"テスト用在庫",
-				false));
+				false), request);
 
 		Purchase fetched = purchaseController.getById(created.getId());
 		assertThat(fetched.getItemName()).isEqualTo("Sony Planar T* FE 50mm");
@@ -98,7 +100,7 @@ class PurchaseControllerTests {
 				null,
 				null,
 				null,
-				false)))
+				false), request))
 				.isInstanceOf(ResponseStatusException.class)
 				.extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
 				.isEqualTo(HttpStatus.CONFLICT);

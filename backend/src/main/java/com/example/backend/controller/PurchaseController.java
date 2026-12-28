@@ -1,10 +1,13 @@
 package com.example.backend.controller;
 
+import com.example.backend.dto.LoginResponse;
 import com.example.backend.dto.PurchaseRequest;
 import com.example.backend.dto.QuantityRequest;
 import com.example.backend.dto.SoldRequest;
 import com.example.backend.entity.Purchase;
 import com.example.backend.service.PurchaseService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -47,8 +50,9 @@ public class PurchaseController {
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
-	public Purchase create(@Valid @RequestBody PurchaseRequest request) {
-		return purchaseService.create(request);
+	public Purchase create(@Valid @RequestBody PurchaseRequest request, HttpServletRequest httpRequest) {
+		Long sessionUserId = resolveSessionUserId(httpRequest);
+		return purchaseService.create(request, sessionUserId);
 	}
 
 	@PutMapping("/{id}")
@@ -71,5 +75,20 @@ public class PurchaseController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void delete(@PathVariable Long id) {
 		purchaseService.delete(id);
+	}
+
+	private static Long resolveSessionUserId(HttpServletRequest httpRequest) {
+		if (httpRequest == null) {
+			return null;
+		}
+		HttpSession session = httpRequest.getSession(false);
+		if (session == null) {
+			return null;
+		}
+		Object attr = session.getAttribute(AuthController.SESSION_USER_KEY);
+		if (attr instanceof LoginResponse user) {
+			return user.id();
+		}
+		return null;
 	}
 }

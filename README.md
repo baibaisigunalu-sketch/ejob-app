@@ -91,11 +91,12 @@
 
 ## ER 図
 
-データベースには、認証用の `users` テーブルと仕入れ台帳用の `purchases` テーブルの 2 テーブルを定義しています。  
-現時点では個人事業主の単一台帳としてシンプルに運用できるよう両テーブルは独立した構成としていますが、将来的に複数担当者ごとの仕入れ管理へ拡張する場合は `users (1) : purchases (多)`（`purchases.user_id` 外部キー）で関連付けられる設計としています。
+データベースには、認証用の `users` テーブルと仕入れ台帳用の `purchases` テーブルを定義し、**1 対多（`users 1 : 多 purchases`）の外部キーリレーション**（`purchases.user_id → users.id`）を実装しています。ログイン中のユーザーが仕入れデータを登録すると、自動的にそのユーザーへ紐付けられます。
 
 ```mermaid
 erDiagram
+    USERS ||--o{ PURCHASES : "登録・管理 (1対多)"
+
     USERS {
         BIGINT id PK "主キー (IDENTITY)"
         VARCHAR_50 username UK "ログインID (NOT NULL, UNIQUE)"
@@ -110,6 +111,7 @@ erDiagram
 
     PURCHASES {
         BIGINT id PK "主キー (IDENTITY)"
+        BIGINT user_id FK "登録ユーザーID (NOT NULL, FK → users.id, INDEX)"
         DATE purchase_date "日付 (NOT NULL, INDEX)"
         VARCHAR_100 supplier "仕入先"
         VARCHAR_100 brand "ブランド"
@@ -131,6 +133,7 @@ erDiagram
 
 ### 主な制約定義（`backend/src/main/resources/schema.sql`）
 - **主キー（PK）**: `pk_users (id)`, `pk_purchases (id)`
+- **外部キー制約（FK・1 対多）**: `fk_purchases_user (purchases.user_id → users.id)`（JPA: `User @OneToMany` ↔ `Purchase @ManyToOne`）
 - **一意制約（UNIQUE）**: `uq_users_username (username)`, `uq_users_email (email)`, `uq_purchases_sku (sku)`（`sku` は未入力 `NULL` を複数許容）
 - **CHECK 制約**: 商品名の空白禁止、個数・仕入価格・販売予定価格の 0 以上制約、ASIN の英数字 10 桁フォーマット制約、ロールの `ADMIN` / `USER` 制約
 

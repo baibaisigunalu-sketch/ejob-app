@@ -99,6 +99,8 @@ class PurchaseApiHttpTests {
 						.content(createBody))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.id").isNumber())
+				.andExpect(jsonPath("$.userId").isNumber())
+				.andExpect(jsonPath("$.ownerName").value("管理者ユーザー"))
 				.andExpect(jsonPath("$.itemName").value("Leica M3 Double Stroke"))
 				.andExpect(jsonPath("$.quantity").value(2))
 				.andExpect(jsonPath("$.sold").value(false))

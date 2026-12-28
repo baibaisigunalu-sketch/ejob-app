@@ -11,6 +11,9 @@ public interface PurchaseRepository extends JpaRepository<Purchase, Long> {
 
 	List<Purchase> findAllByOrderByPurchaseDateDescIdDesc();
 
+	@Query("SELECT p FROM Purchase p WHERE p.user.id = :userId ORDER BY p.purchaseDate DESC, p.id DESC")
+	List<Purchase> findByUserIdOrderByPurchaseDateDescIdDesc(@Param("userId") Long userId);
+
 	List<Purchase> findByPurchaseDateBetweenOrderByPurchaseDateDescIdDesc(LocalDate start, LocalDate end);
 
 	List<Purchase> findBySoldOrderByPurchaseDateDescIdDesc(Boolean sold);

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.example.backend.entity.Purchase;
+import com.example.backend.entity.User;
 import com.example.backend.repository.PurchaseRepository;
 import com.example.backend.repository.UserRepository;
 import java.math.BigDecimal;
@@ -49,6 +50,7 @@ class DatabaseSchemaTests {
 
 		assertThat(columns).containsExactlyInAnyOrder(
 				"ID",
+				"USER_ID",
 				"PURCHASE_DATE",
 				"SUPPLIER",
 				"BRAND",
@@ -68,7 +70,7 @@ class DatabaseSchemaTests {
 	}
 
 	@Test
-	void databaseConstraintsExistInH2() throws Exception {
+	void databaseConstraintsIncludingForeignKeyExistInH2() throws Exception {
 		Set<String> constraints = new HashSet<>();
 		try (Connection conn = dataSource.getConnection();
 				PreparedStatement ps = conn.prepareStatement(
@@ -83,6 +85,7 @@ class DatabaseSchemaTests {
 
 		assertThat(constraints).contains(
 				"PK_PURCHASES",
+				"FK_PURCHASES_USER",
 				"UQ_PURCHASES_SKU",
 				"CK_PURCHASES_ITEM_NAME_NOT_BLANK",
 				"CK_PURCHASES_QUANTITY_NON_NEGATIVE",
@@ -92,8 +95,11 @@ class DatabaseSchemaTests {
 	}
 
 	@Test
-	void canPersistAndQueryPurchase() {
+	void canPersistAndQueryPurchaseWithUserRelation() {
+		User admin = userRepository.findByUsername("admin").orElseThrow();
+
 		Purchase purchase = new Purchase();
+		purchase.setUser(admin);
 		purchase.setPurchaseDate(LocalDate.of(2026, 12, 27));
 		purchase.setSupplier("カメラのキタムラ");
 		purchase.setBrand("Nikon");
@@ -111,9 +117,19 @@ class DatabaseSchemaTests {
 		Purchase saved = purchaseRepository.saveAndFlush(purchase);
 
 		assertThat(saved.getId()).isNotNull();
+		assertThat(saved.getUserId()).isEqualTo(admin.getId());
+		assertThat(saved.getOwnerName()).isEqualTo("管理者ユーザー");
 		assertThat(saved.getSold()).isFalse();
 		assertThat(purchaseRepository.findByAsin("B000000001")).hasSize(1);
 		assertThat(purchaseRepository.findBySku("NK-FM2-001")).hasSize(1);
+	}
+
+	@Test
+	void foreignKeyConstraintRejectsNullUser() {
+		Purchase noUser = basePurchase("SKU-NOUSER-001");
+		noUser.setUser(null);
+		assertThatThrownBy(() -> purchaseRepository.saveAndFlush(noUser))
+				.isInstanceOf(DataIntegrityViolationException.class);
 	}
 
 	@Test
@@ -160,31 +176,28 @@ class DatabaseSchemaTests {
 	}
 
 	@Test
-	void initialSeedDataIsLoadedForLoginAndLedgerVerification() {
-		assertThat(userRepository.findByUsername("admin"))
-				.isPresent()
-				.get()
-				.satisfies(u -> {
-					assertThat(u.getRole()).isEqualTo("ADMIN");
-					assertThat(u.getEnabled()).isTrue();
-				});
-		assertThat(userRepository.findByUsername("demo"))
-				.isPresent()
-				.get()
-				.satisfies(u -> {
-					assertThat(u.getRole()).isEqualTo("USER");
-					assertThat(u.getEnabled()).isTrue();
-				});
+	void initialSeedDataIsLoadedWithOneToManyUserPurchaseRelation() {
+		User admin = userRepository.findByUsername("admin").orElseThrow();
+		User demo = userRepository.findByUsername("demo").orElseThrow();
+
+		assertThat(admin.getRole()).isEqualTo("ADMIN");
+		assertThat(admin.getEnabled()).isTrue();
+		assertThat(demo.getRole()).isEqualTo("USER");
+		assertThat(demo.getEnabled()).isTrue();
 
 		var allPurchases = purchaseRepository.findAllByOrderByPurchaseDateDescIdDesc();
 		assertThat(allPurchases).hasSize(10);
+		assertThat(purchaseRepository.findByUserIdOrderByPurchaseDateDescIdDesc(admin.getId())).hasSize(7);
+		assertThat(purchaseRepository.findByUserIdOrderByPurchaseDateDescIdDesc(demo.getId())).hasSize(3);
 		assertThat(allPurchases).anyMatch(p -> Boolean.TRUE.equals(p.getSold()));
 		assertThat(allPurchases).anyMatch(p -> p.getQuantity() > 1);
 		assertThat(allPurchases).anyMatch(p -> p.getSku() == null);
 	}
 
 	private Purchase basePurchase(String sku) {
+		User admin = userRepository.findByUsername("admin").orElseThrow();
 		Purchase p = new Purchase();
+		p.setUser(admin);
 		p.setPurchaseDate(LocalDate.of(2026, 12, 27));
 		p.setItemName("Test Camera");
 		p.setQuantity(1);

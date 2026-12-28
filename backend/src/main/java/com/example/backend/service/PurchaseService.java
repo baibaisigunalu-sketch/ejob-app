@@ -2,7 +2,9 @@ package com.example.backend.service;
 
 import com.example.backend.dto.PurchaseRequest;
 import com.example.backend.entity.Purchase;
+import com.example.backend.entity.User;
 import com.example.backend.repository.PurchaseRepository;
+import com.example.backend.repository.UserRepository;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
@@ -16,9 +18,11 @@ import org.springframework.web.server.ResponseStatusException;
 public class PurchaseService {
 
 	private final PurchaseRepository purchaseRepository;
+	private final UserRepository userRepository;
 
-	public PurchaseService(PurchaseRepository purchaseRepository) {
+	public PurchaseService(PurchaseRepository purchaseRepository, UserRepository userRepository) {
 		this.purchaseRepository = purchaseRepository;
+		this.userRepository = userRepository;
 	}
 
 	public List<Purchase> list(Integer year, Integer month, String q) {
@@ -46,17 +50,28 @@ public class PurchaseService {
 		return purchaseRepository.search(start, end, keyword);
 	}
 
+	public List<Purchase> listByUser(Long userId) {
+		return purchaseRepository.findByUserIdOrderByPurchaseDateDescIdDesc(userId);
+	}
+
 	public Purchase getById(Long id) {
 		return findOrThrow(id);
 	}
 
 	@Transactional
 	public Purchase create(PurchaseRequest request) {
+		return create(request, null);
+	}
+
+	@Transactional
+	public Purchase create(PurchaseRequest request, Long userId) {
 		String normalizedSku = trimToNull(request.sku());
 		if (normalizedSku != null && purchaseRepository.existsBySku(normalizedSku)) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "同じSKUが既に登録されています: " + normalizedSku);
 		}
+		User owner = resolveOwner(userId);
 		Purchase purchase = new Purchase();
+		purchase.setUser(owner);
 		applyRequest(purchase, request);
 		return purchaseRepository.save(purchase);
 	}
@@ -105,6 +120,16 @@ public class PurchaseService {
 	public void delete(Long id) {
 		Purchase purchase = findOrThrow(id);
 		purchaseRepository.delete(purchase);
+	}
+
+	private User resolveOwner(Long userId) {
+		if (userId != null) {
+			return userRepository.findById(userId)
+					.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found: " + userId));
+		}
+		return userRepository.findByUsername("admin")
+				.or(() -> userRepository.findAll().stream().findFirst())
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "登録ユーザーが存在しません"));
 	}
 
 	private Purchase findOrThrow(Long id) {
