@@ -1034,6 +1034,12 @@ dialog.purchase-dialog::backdrop {
   word-break: break-word;
 }
 
+.detail-grid .link-badge {
+  white-space: normal;
+  word-break: break-all;
+  max-width: 100%;
+}
+
 .detail-footer {
   display: flex;
   justify-content: center;
