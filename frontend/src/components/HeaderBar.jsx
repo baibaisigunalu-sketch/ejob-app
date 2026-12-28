@@ -45,7 +45,10 @@ export function HeaderBar({
       await logoutApi();
     } finally {
       onLogout();
-      navigate('/login', { replace: true });
+      navigate('/login', {
+        replace: true,
+        state: { notice: 'ログアウトしました。' },
+      });
     }
   };
 

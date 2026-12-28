@@ -32,6 +32,14 @@ export function getCookie(name) {
   return null;
 }
 
+export class NetworkError extends Error {
+  constructor(message = 'サーバーと通信できませんでした。ネットワーク接続またはバックエンドの起動状態を確認してください。') {
+    super(message);
+    this.name = 'NetworkError';
+    this.status = 0;
+  }
+}
+
 /**
  * XSRF-TOKEN Cookie を取得します。未発行の場合は /api/csrf へ GET して取得します。
  * @returns {Promise<string | null>}
@@ -41,10 +49,14 @@ async function ensureCsrfToken() {
   if (token) {
     return token;
   }
-  await fetch('/api/csrf', {
-    method: 'GET',
-    credentials: 'same-origin',
-  });
+  try {
+    await fetch('/api/csrf', {
+      method: 'GET',
+      credentials: 'same-origin',
+    });
+  } catch {
+    throw new NetworkError();
+  }
   token = getCookie(XSRF_COOKIE_NAME);
   return token;
 }
@@ -66,12 +78,16 @@ async function requestWithCsrf(url, options = {}) {
     }
   }
 
-  return fetch(url, {
-    ...options,
-    method,
-    headers,
-    credentials: options.credentials || 'same-origin',
-  });
+  try {
+    return await fetch(url, {
+      ...options,
+      method,
+      headers,
+      credentials: options.credentials || 'same-origin',
+    });
+  } catch {
+    throw new NetworkError();
+  }
 }
 
 /**

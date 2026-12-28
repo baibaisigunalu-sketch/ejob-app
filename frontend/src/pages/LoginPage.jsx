@@ -1,24 +1,52 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { loginWithJson } from '../api.js';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { getErrorMessage, loginWithJson } from '../api.js';
+import { StatusBanner } from '../components/StatusBanner.jsx';
+import { validateLoginForm } from '../validation.js';
 
 export function LoginPage({ onLoginSuccess }) {
+  const location = useLocation();
   const navigate = useNavigate();
+  const formRef = useRef(null);
+
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('admin1234');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [notice, setNotice] = useState(() => location.state?.notice ?? null);
+
+  useEffect(() => {
+    if (location.state?.notice) {
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.pathname, location.state, navigate]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const validation = validateLoginForm(username, password);
+    if (!validation.isValid) {
+      setFieldErrors(validation.fieldErrors);
+      setError(validation.summaryMessage);
+      window.requestAnimationFrame(() => {
+        formRef.current?.querySelector('[aria-invalid="true"]')?.focus();
+      });
+      return;
+    }
+
     setSubmitting(true);
     setError(null);
+    setFieldErrors({});
+    setNotice(null);
     try {
       const user = await loginWithJson(username.trim(), password);
       onLoginSuccess(user);
-      navigate('/', { replace: true });
+      navigate('/', {
+        replace: true,
+        state: { notice: `${user.displayName} さんとしてログインしました。` },
+      });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'ログインに失敗しました');
+      setError(getErrorMessage(err, 'ログインに失敗しました。'));
     } finally {
       setSubmitting(false);
     }
@@ -39,13 +67,19 @@ export function LoginPage({ onLoginSuccess }) {
 
         <h2 className="login-heading">ログイン</h2>
 
-        {error && (
-          <div className="error-banner" role="alert">
-            {error}
-          </div>
-        )}
+        <StatusBanner
+          type="info"
+          message={notice}
+          onClose={() => setNotice(null)}
+        />
 
-        <form className="login-form" onSubmit={handleSubmit}>
+        <StatusBanner
+          type="error"
+          message={error}
+          onClose={() => setError(null)}
+        />
+
+        <form ref={formRef} className="login-form" onSubmit={handleSubmit} noValidate>
           <div className="form-field">
             <label htmlFor="login-username">ユーザー名またはメールアドレス</label>
             <input
@@ -53,10 +87,23 @@ export function LoginPage({ onLoginSuccess }) {
               type="text"
               autoComplete="username"
               required
+              aria-invalid={Boolean(fieldErrors.username)}
+              aria-describedby={fieldErrors.username ? 'login-username-error' : undefined}
               value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                if (fieldErrors.username) {
+                  setFieldErrors((prev) => ({ ...prev, username: '' }));
+                }
+              }}
               placeholder="admin または admin@ejob-app.local"
             />
+            {fieldErrors.username && (
+              <p id="login-username-error" className="field-error">
+                <span aria-hidden="true">! </span>
+                {fieldErrors.username}
+              </p>
+            )}
           </div>
 
           <div className="form-field">
@@ -66,10 +113,23 @@ export function LoginPage({ onLoginSuccess }) {
               type="password"
               autoComplete="current-password"
               required
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (fieldErrors.password) {
+                  setFieldErrors((prev) => ({ ...prev, password: '' }));
+                }
+              }}
               placeholder="パスワードを入力"
             />
+            {fieldErrors.password && (
+              <p id="login-password-error" className="field-error">
+                <span aria-hidden="true">! </span>
+                {fieldErrors.password}
+              </p>
+            )}
           </div>
 
           <button type="submit" className="btn btn-primary login-submit" disabled={submitting}>
@@ -87,6 +147,7 @@ export function LoginPage({ onLoginSuccess }) {
                 setUsername('admin');
                 setPassword('admin1234');
                 setError(null);
+                setFieldErrors({});
               }}
             >
               管理者 (admin)
@@ -98,6 +159,7 @@ export function LoginPage({ onLoginSuccess }) {
                 setUsername('demo');
                 setPassword('demo1234');
                 setError(null);
+                setFieldErrors({});
               }}
             >
               一般 (demo)

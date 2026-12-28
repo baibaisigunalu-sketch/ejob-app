@@ -1,12 +1,35 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ApiError, fetchCurrentUser, logoutApi } from '../api.js';
+import { ApiError, fetchCurrentUser, getErrorMessage, logoutApi } from '../api.js';
+import { StatusBanner } from '../components/StatusBanner.jsx';
 
 export function MemberPage({ onUserSynced, onLogout }) {
   const navigate = useNavigate();
   const [member, setMember] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+
+  const fetchMember = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const current = await fetchCurrentUser();
+      setMember(current);
+      onUserSynced(current);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onLogout();
+        navigate('/login', {
+          replace: true,
+          state: { notice: '未ログインまたはセッション切れのため、ログイン画面へ移動しました。' },
+        });
+        return;
+      }
+      setError(getErrorMessage(err, '会員情報の取得に失敗しました。'));
+    } finally {
+      setLoading(false);
+    }
+  }, [navigate, onLogout, onUserSynced]);
 
   useEffect(() => {
     let active = true;
@@ -20,10 +43,13 @@ export function MemberPage({ onUserSynced, onLogout }) {
         if (!active) return;
         if (err instanceof ApiError && err.status === 401) {
           onLogout();
-          navigate('/login', { replace: true });
+          navigate('/login', {
+            replace: true,
+            state: { notice: '未ログインまたはセッション切れのため、ログイン画面へ移動しました。' },
+          });
           return;
         }
-        setError(err instanceof Error ? err.message : '会員情報の取得に失敗しました');
+        setError(getErrorMessage(err, '会員情報の取得に失敗しました。'));
       } finally {
         if (active) {
           setLoading(false);
@@ -41,7 +67,10 @@ export function MemberPage({ onUserSynced, onLogout }) {
       await logoutApi();
     } finally {
       onLogout();
-      navigate('/login', { replace: true });
+      navigate('/login', {
+        replace: true,
+        state: { notice: 'ログアウトしました。' },
+      });
     }
   };
 
@@ -68,11 +97,12 @@ export function MemberPage({ onUserSynced, onLogout }) {
           </div>
         </div>
 
-        {error && (
-          <div className="error-banner" role="alert">
-            {error}
-          </div>
-        )}
+        <StatusBanner
+          type="error"
+          message={error}
+          onRetry={() => void fetchMember()}
+          onClose={() => setError(null)}
+        />
 
         {member && (
           <dl className="member-details">

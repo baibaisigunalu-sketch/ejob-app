@@ -1,13 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
+  ApiError,
   adjustPurchaseQuantity,
   deletePurchase,
   fetchPurchaseById,
+  getErrorMessage,
   togglePurchaseSold,
   updatePurchase,
 } from '../api.js';
 import { PurchaseFormDialog } from '../components/PurchaseFormDialog.jsx';
+import { StatusBanner } from '../components/StatusBanner.jsx';
+import { validatePurchaseForm } from '../validation.js';
 
 const DEFAULT_USD_RATE = 160.0;
 
@@ -75,11 +79,27 @@ export function PurchaseDetailPage({ user }) {
   const [loading, setLoading] = useState(isValidId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
 
   const dialogRef = useRef(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
+  const [fieldErrors, setFieldErrors] = useState({});
+
+  const loadDetail = useCallback(async () => {
+    if (!isValidId) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await fetchPurchaseById(numericId);
+      setPurchase(data);
+    } catch (err) {
+      setError(getErrorMessage(err, '詳細データの取得に失敗しました。'));
+    } finally {
+      setLoading(false);
+    }
+  }, [isValidId, numericId]);
 
   useEffect(() => {
     if (!isValidId) return;
@@ -91,7 +111,7 @@ export function PurchaseDetailPage({ user }) {
         if (active) setPurchase(data);
       } catch (err) {
         if (active) {
-          setError(err instanceof Error ? err.message : '詳細データの取得に失敗しました');
+          setError(getErrorMessage(err, '詳細データの取得に失敗しました。'));
         }
       } finally {
         if (active) setLoading(false);
@@ -104,7 +124,7 @@ export function PurchaseDetailPage({ user }) {
     };
   }, [isValidId, numericId]);
 
-  const displayError = !isValidId ? '不正なIDが指定されました' : error;
+  const displayError = !isValidId ? '不正なIDが指定されました。URLを確認してください。' : error;
 
   const handleToggleSold = async () => {
     if (!purchase) return;
@@ -113,8 +133,12 @@ export function PurchaseDetailPage({ user }) {
     try {
       const updated = await togglePurchaseSold(purchase.id, !purchase.sold);
       setPurchase(updated);
+      setNotice(
+        `「${updated.itemName}」を${updated.sold ? '販売済（暗転）' : '未販売'}に変更しました。`,
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'ステータス更新に失敗しました');
+      setNotice(null);
+      setError(getErrorMessage(err, 'ステータス更新に失敗しました。'));
     } finally {
       setBusy(false);
     }
@@ -127,8 +151,11 @@ export function PurchaseDetailPage({ user }) {
     try {
       const updated = await adjustPurchaseQuantity(purchase.id, delta);
       setPurchase(updated);
+      const soldSuffix = updated.quantity === 0 && updated.sold ? '（在庫0のため販売済に更新）' : '';
+      setNotice(`在庫数を ${updated.quantity} に更新しました。${soldSuffix}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '在庫数の更新に失敗しました');
+      setNotice(null);
+      setError(getErrorMessage(err, '在庫数の更新に失敗しました。'));
     } finally {
       setBusy(false);
     }
@@ -138,25 +165,65 @@ export function PurchaseDetailPage({ user }) {
     if (!purchase) return;
     setForm(toPayload(purchase));
     setFormError(null);
+    setFieldErrors({});
     dialogRef.current?.showModal();
   };
 
   const handleCloseEdit = () => {
     setFormError(null);
+    setFieldErrors({});
     dialogRef.current?.close();
+  };
+
+  const handleClearFieldError = (fieldName) => {
+    setFieldErrors((prev) => {
+      if (!prev[fieldName]) return prev;
+      const next = { ...prev };
+      delete next[fieldName];
+      return next;
+    });
   };
 
   const handleEditSubmit = async (e) => {
     e.preventDefault();
-    if (!purchase) return;
+    if (!purchase) return false;
+
+    const validation = validatePurchaseForm(form);
+    if (!validation.isValid) {
+      setFieldErrors(validation.fieldErrors);
+      setFormError(validation.summaryMessage);
+      return false;
+    }
+
     setSaving(true);
     setFormError(null);
+    setFieldErrors({});
     try {
-      const updated = await updatePurchase(purchase.id, form);
+      const payload = {
+        ...form,
+        itemName: form.itemName.trim(),
+        supplier: form.supplier.trim(),
+        brand: form.brand.trim(),
+        asin: form.asin.trim(),
+        sku: form.sku.trim(),
+        productUrlUs: form.productUrlUs.trim(),
+        productUrlJp: form.productUrlJp.trim(),
+        kitamuraOther: form.kitamuraOther.trim(),
+        memo: form.memo.trim(),
+        quantity: Number(form.quantity),
+        purchasePriceJpy: Number(form.purchasePriceJpy),
+      };
+      const updated = await updatePurchase(purchase.id, payload);
       setPurchase(updated);
       handleCloseEdit();
+      setNotice(`「${updated.itemName}」を更新しました。`);
+      return true;
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : '更新に失敗しました');
+      if (err instanceof ApiError && err.fieldErrors && Object.keys(err.fieldErrors).length > 0) {
+        setFieldErrors(err.fieldErrors);
+      }
+      setFormError(getErrorMessage(err, '更新処理に失敗しました。'));
+      return false;
     } finally {
       setSaving(false);
     }
@@ -166,11 +233,16 @@ export function PurchaseDetailPage({ user }) {
     if (!purchase) return;
     if (!window.confirm(`「${purchase.itemName}」を削除しますか？`)) return;
     setBusy(true);
+    setError(null);
     try {
       await deletePurchase(purchase.id);
-      navigate('/', { replace: true });
+      navigate('/', {
+        replace: true,
+        state: { notice: `「${purchase.itemName}」を削除しました。` },
+      });
     } catch (err) {
-      setError(err instanceof Error ? err.message : '削除に失敗しました');
+      setNotice(null);
+      setError(getErrorMessage(err, '削除処理に失敗しました。'));
       setBusy(false);
     }
   };
@@ -210,11 +282,18 @@ export function PurchaseDetailPage({ user }) {
       </header>
 
       <main className="main-content">
-        {displayError && (
-          <div className="error-banner" role="alert">
-            {displayError}
-          </div>
-        )}
+        <StatusBanner
+          type="success"
+          message={notice}
+          onClose={() => setNotice(null)}
+        />
+
+        <StatusBanner
+          type="error"
+          message={displayError}
+          onRetry={isValidId ? () => void loadDetail() : undefined}
+          onClose={isValidId ? () => setError(null) : undefined}
+        />
 
         {loading ? (
           <section className="detail-card">
@@ -401,7 +480,9 @@ export function PurchaseDetailPage({ user }) {
         form={form}
         saving={saving}
         formError={formError}
+        fieldErrors={fieldErrors}
         onChange={setForm}
+        onClearFieldError={handleClearFieldError}
         onClose={handleCloseEdit}
         onSubmit={handleEditSubmit}
       />

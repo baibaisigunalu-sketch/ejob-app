@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
+  ApiError,
   adjustPurchaseQuantity,
   createPurchase,
   deletePurchase,
   fetchPurchases,
+  getErrorMessage,
   togglePurchaseSold,
   updatePurchase,
 } from '../api.js';
@@ -12,6 +15,8 @@ import { KpiSummary } from '../components/KpiSummary.jsx';
 import { PeriodBar } from '../components/PeriodBar.jsx';
 import { PurchaseFormDialog } from '../components/PurchaseFormDialog.jsx';
 import { PurchaseTable } from '../components/PurchaseTable.jsx';
+import { StatusBanner } from '../components/StatusBanner.jsx';
+import { validatePurchaseForm } from '../validation.js';
 
 const INITIAL_NOW = new Date();
 const TODAY = INITIAL_NOW.toISOString().slice(0, 10);
@@ -39,6 +44,9 @@ function emptyForm(defaultDate) {
 }
 
 export function LedgerPage({ user, onLogout }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+
   const [periodMode, setPeriodMode] = useState('month');
   const [selectedYear, setSelectedYear] = useState(INITIAL_YEAR);
   const [selectedMonth, setSelectedMonth] = useState(INITIAL_MONTH);
@@ -49,6 +57,7 @@ export function LedgerPage({ user, onLogout }) {
   const [purchases, setPurchases] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(() => location.state?.notice ?? null);
   const [busyIds, setBusyIds] = useState(() => new Set());
 
   const dialogRef = useRef(null);
@@ -56,6 +65,13 @@ export function LedgerPage({ user, onLogout }) {
   const [form, setForm] = useState(() => emptyForm(TODAY));
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
+  const [fieldErrors, setFieldErrors] = useState({});
+
+  useEffect(() => {
+    if (location.state?.notice) {
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.pathname, location.state, navigate]);
 
   const loadPurchases = useCallback(async () => {
     setLoading(true);
@@ -74,7 +90,7 @@ export function LedgerPage({ user, onLogout }) {
       const data = await fetchPurchases(params);
       setPurchases(data);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'データの読み込みに失敗しました');
+      setError(getErrorMessage(e, '仕入れ一覧データの読み込みに失敗しました。'));
     } finally {
       setLoading(false);
     }
@@ -166,12 +182,14 @@ export function LedgerPage({ user, onLogout }) {
     }
   };
 
-  const withBusy = async (id, fn) => {
+  const withBusy = async (id, fn, fallbackError = 'データの更新に失敗しました。') => {
     setBusyIds((prev) => new Set(prev).add(id));
+    setError(null);
     try {
       await fn();
     } catch (e) {
-      setError(e instanceof Error ? e.message : '更新に失敗しました');
+      setNotice(null);
+      setError(getErrorMessage(e, fallbackError));
     } finally {
       setBusyIds((prev) => {
         const next = new Set(prev);
@@ -182,26 +200,44 @@ export function LedgerPage({ user, onLogout }) {
   };
 
   const handleToggleSold = (purchase) => {
-    void withBusy(purchase.id, async () => {
-      const updated = await togglePurchaseSold(purchase.id, !purchase.sold);
-      setPurchases((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-    });
+    void withBusy(
+      purchase.id,
+      async () => {
+        const updated = await togglePurchaseSold(purchase.id, !purchase.sold);
+        setPurchases((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+        setNotice(
+          `「${updated.itemName}」を${updated.sold ? '販売済（暗転）' : '未販売'}に変更しました。`,
+        );
+      },
+      '販売ステータスの更新に失敗しました。',
+    );
   };
 
   const handleAdjustQuantity = (purchase, delta) => {
     if (delta < 0 && purchase.quantity <= 0) return;
-    void withBusy(purchase.id, async () => {
-      const updated = await adjustPurchaseQuantity(purchase.id, delta);
-      setPurchases((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-    });
+    void withBusy(
+      purchase.id,
+      async () => {
+        const updated = await adjustPurchaseQuantity(purchase.id, delta);
+        setPurchases((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+        const soldSuffix = updated.quantity === 0 && updated.sold ? '（在庫0のため販売済に更新）' : '';
+        setNotice(`「${updated.itemName}」の在庫数を ${updated.quantity} に更新しました。${soldSuffix}`);
+      },
+      '在庫数の更新に失敗しました。',
+    );
   };
 
   const handleDelete = (purchase) => {
     if (!window.confirm(`「${purchase.itemName}」を削除しますか？`)) return;
-    void withBusy(purchase.id, async () => {
-      await deletePurchase(purchase.id);
-      setPurchases((prev) => prev.filter((p) => p.id !== purchase.id));
-    });
+    void withBusy(
+      purchase.id,
+      async () => {
+        await deletePurchase(purchase.id);
+        setPurchases((prev) => prev.filter((p) => p.id !== purchase.id));
+        setNotice(`「${purchase.itemName}」を削除しました。`);
+      },
+      '削除処理に失敗しました。',
+    );
   };
 
   const openCreateDialog = () => {
@@ -214,6 +250,7 @@ export function LedgerPage({ user, onLogout }) {
     setEditingId(null);
     setForm(emptyForm(defaultDate));
     setFormError(null);
+    setFieldErrors({});
     dialogRef.current?.showModal();
   };
 
@@ -236,28 +273,102 @@ export function LedgerPage({ user, onLogout }) {
       sold: purchase.sold,
     });
     setFormError(null);
+    setFieldErrors({});
     dialogRef.current?.showModal();
   };
 
   const closeDialog = () => {
     setFormError(null);
+    setFieldErrors({});
     dialogRef.current?.close();
+  };
+
+  const handleClearFieldError = (fieldName) => {
+    setFieldErrors((prev) => {
+      if (!prev[fieldName]) return prev;
+      const next = { ...prev };
+      delete next[fieldName];
+      return next;
+    });
+  };
+
+  const syncPeriodToDate = (dateStr) => {
+    const match = /^(\d{4})-(\d{2})-\d{2}$/.exec(String(dateStr ?? ''));
+    if (!match) return false;
+    const itemYear = Number(match[1]);
+    const itemMonth = Number(match[2]);
+    if (periodMode === 'month' && (itemYear !== selectedYear || itemMonth !== selectedMonth)) {
+      if (itemYear >= 2025 && itemYear <= 2035) {
+        setSelectedYear(itemYear);
+        setSelectedMonth(itemMonth);
+      } else {
+        setPeriodMode('all');
+      }
+      return true;
+    }
+    if (periodMode === 'year' && itemYear !== selectedYear) {
+      if (itemYear >= 2025 && itemYear <= 2035) {
+        setSelectedYear(itemYear);
+      } else {
+        setPeriodMode('all');
+      }
+      return true;
+    }
+    return false;
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const validation = validatePurchaseForm(form);
+    if (!validation.isValid) {
+      setFieldErrors(validation.fieldErrors);
+      setFormError(validation.summaryMessage);
+      return false;
+    }
+
     setSaving(true);
     setFormError(null);
+    setFieldErrors({});
     try {
+      const payload = {
+        ...form,
+        itemName: form.itemName.trim(),
+        supplier: form.supplier.trim(),
+        brand: form.brand.trim(),
+        asin: form.asin.trim(),
+        sku: form.sku.trim(),
+        productUrlUs: form.productUrlUs.trim(),
+        productUrlJp: form.productUrlJp.trim(),
+        kitamuraOther: form.kitamuraOther.trim(),
+        memo: form.memo.trim(),
+        quantity: Number(form.quantity),
+        purchasePriceJpy: Number(form.purchasePriceJpy),
+      };
+
       if (editingId === null) {
-        await createPurchase(form);
+        const created = await createPurchase(payload);
+        closeDialog();
+        const periodChanged = syncPeriodToDate(created.purchaseDate);
+        if (!periodChanged) {
+          await loadPurchases();
+        }
+        setNotice(`「${created.itemName}」を登録しました。`);
       } else {
-        await updatePurchase(editingId, form);
+        const updated = await updatePurchase(editingId, payload);
+        closeDialog();
+        const periodChanged = syncPeriodToDate(updated.purchaseDate);
+        if (!periodChanged) {
+          await loadPurchases();
+        }
+        setNotice(`「${updated.itemName}」を更新しました。`);
       }
-      closeDialog();
-      await loadPurchases();
+      return true;
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : '保存に失敗しました');
+      if (err instanceof ApiError && err.fieldErrors && Object.keys(err.fieldErrors).length > 0) {
+        setFieldErrors(err.fieldErrors);
+      }
+      setFormError(getErrorMessage(err, '保存処理に失敗しました。'));
+      return false;
     } finally {
       setSaving(false);
     }
@@ -318,6 +429,7 @@ export function LedgerPage({ user, onLogout }) {
     link.download = `ejob-purchases-${suffix}.csv`;
     link.click();
     URL.revokeObjectURL(url);
+    setNotice(`${filteredPurchases.length} 件のデータを CSV 出力しました。`);
   };
 
   const periodHeading =
@@ -354,11 +466,18 @@ export function LedgerPage({ user, onLogout }) {
           onShiftPeriod={shiftPeriod}
         />
 
-        {error && (
-          <div className="error-banner" role="alert">
-            {error}
-          </div>
-        )}
+        <StatusBanner
+          type="success"
+          message={notice}
+          onClose={() => setNotice(null)}
+        />
+
+        <StatusBanner
+          type="error"
+          message={error}
+          onRetry={() => void loadPurchases()}
+          onClose={() => setError(null)}
+        />
 
         <KpiSummary
           periodHeading={periodHeading}
@@ -396,7 +515,9 @@ export function LedgerPage({ user, onLogout }) {
         form={form}
         saving={saving}
         formError={formError}
+        fieldErrors={fieldErrors}
         onChange={setForm}
+        onClearFieldError={handleClearFieldError}
         onClose={closeDialog}
         onSubmit={handleSubmit}
       />
