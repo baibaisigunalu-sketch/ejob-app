@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { getErrorMessage, loginWithJson } from '../api.js';
 import { StatusBanner } from '../components/StatusBanner.jsx';
+import { useAuth } from '../useAuth.js';
 import { validateLoginForm } from '../validation.js';
 
-export function LoginPage({ onLoginSuccess }) {
+export function LoginPage() {
+  const { isAuthenticated, authChecking, setAuthenticatedUser } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const formRef = useRef(null);
+  const [redirectTarget] = useState(() =>
+    location.state?.from && location.state.from !== '/login' ? location.state.from : '/',
+  );
 
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('admin1234');
@@ -17,10 +22,14 @@ export function LoginPage({ onLoginSuccess }) {
   const [notice, setNotice] = useState(() => location.state?.notice ?? null);
 
   useEffect(() => {
-    if (location.state?.notice) {
+    if (location.state?.notice || location.state?.from) {
       navigate(location.pathname, { replace: true, state: null });
     }
   }, [location.pathname, location.state, navigate]);
+
+  if (!authChecking && isAuthenticated) {
+    return <Navigate to={redirectTarget} replace />;
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -40,8 +49,8 @@ export function LoginPage({ onLoginSuccess }) {
     setNotice(null);
     try {
       const user = await loginWithJson(username.trim(), password);
-      onLoginSuccess(user);
-      navigate('/', {
+      setAuthenticatedUser(user);
+      navigate(redirectTarget, {
         replace: true,
         state: { notice: `${user.displayName} さんとしてログインしました。` },
       });

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ApiError, fetchCurrentUser, getErrorMessage, logoutApi } from '../api.js';
+import { ApiError, fetchCurrentUser, getErrorMessage } from '../api.js';
+import { useAuth } from '../useAuth.js';
 import { StatusBanner } from '../components/StatusBanner.jsx';
 
-export function MemberPage({ onUserSynced, onLogout }) {
+export function MemberPage() {
+  const { setAuthenticatedUser, clearAuth, logout } = useAuth();
   const navigate = useNavigate();
   const [member, setMember] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -15,10 +17,10 @@ export function MemberPage({ onUserSynced, onLogout }) {
     try {
       const current = await fetchCurrentUser();
       setMember(current);
-      onUserSynced(current);
+      setAuthenticatedUser(current);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
-        onLogout();
+        clearAuth();
         navigate('/login', {
           replace: true,
           state: { notice: '未ログインまたはセッション切れのため、ログイン画面へ移動しました。' },
@@ -29,7 +31,7 @@ export function MemberPage({ onUserSynced, onLogout }) {
     } finally {
       setLoading(false);
     }
-  }, [navigate, onLogout, onUserSynced]);
+  }, [clearAuth, navigate, setAuthenticatedUser]);
 
   useEffect(() => {
     let active = true;
@@ -38,11 +40,11 @@ export function MemberPage({ onUserSynced, onLogout }) {
         const current = await fetchCurrentUser();
         if (!active) return;
         setMember(current);
-        onUserSynced(current);
+        setAuthenticatedUser(current);
       } catch (err) {
         if (!active) return;
         if (err instanceof ApiError && err.status === 401) {
-          onLogout();
+          clearAuth();
           navigate('/login', {
             replace: true,
             state: { notice: '未ログインまたはセッション切れのため、ログイン画面へ移動しました。' },
@@ -60,18 +62,14 @@ export function MemberPage({ onUserSynced, onLogout }) {
     return () => {
       active = false;
     };
-  }, [navigate, onLogout, onUserSynced]);
+  }, [clearAuth, navigate, setAuthenticatedUser]);
 
   const handleLogout = async () => {
-    try {
-      await logoutApi();
-    } finally {
-      onLogout();
-      navigate('/login', {
-        replace: true,
-        state: { notice: 'ログアウトしました。' },
-      });
-    }
+    await logout();
+    navigate('/login', {
+      replace: true,
+      state: { notice: 'ログアウトしました。' },
+    });
   };
 
   if (loading) {

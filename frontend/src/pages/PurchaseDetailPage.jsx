@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   ApiError,
   adjustPurchaseQuantity,
@@ -9,6 +9,7 @@ import {
   togglePurchaseSold,
   updatePurchase,
 } from '../api.js';
+import { useAuth } from '../useAuth.js';
 import { PurchaseFormDialog } from '../components/PurchaseFormDialog.jsx';
 import { StatusBanner } from '../components/StatusBanner.jsx';
 import { validatePurchaseForm } from '../validation.js';
@@ -68,8 +69,10 @@ const EMPTY_FORM = {
   sold: false,
 };
 
-export function PurchaseDetailPage({ user }) {
+export function PurchaseDetailPage() {
+  const { user, clearAuth, logout } = useAuth();
   const { id } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
 
   const numericId = id ? Number(id) : Number.NaN;
@@ -87,6 +90,17 @@ export function PurchaseDetailPage({ user }) {
   const [formError, setFormError] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
 
+  const handleUnauthorized = useCallback(() => {
+    clearAuth();
+    navigate('/login', {
+      replace: true,
+      state: {
+        from: location.pathname + location.search,
+        notice: 'セッションが切れました。再度ログインしてください。',
+      },
+    });
+  }, [clearAuth, location.pathname, location.search, navigate]);
+
   const loadDetail = useCallback(async () => {
     if (!isValidId) return;
     setLoading(true);
@@ -95,11 +109,15 @@ export function PurchaseDetailPage({ user }) {
       const data = await fetchPurchaseById(numericId);
       setPurchase(data);
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        handleUnauthorized();
+        return;
+      }
       setError(getErrorMessage(err, '詳細データの取得に失敗しました。'));
     } finally {
       setLoading(false);
     }
-  }, [isValidId, numericId]);
+  }, [handleUnauthorized, isValidId, numericId]);
 
   useEffect(() => {
     if (!isValidId) return;
@@ -110,9 +128,12 @@ export function PurchaseDetailPage({ user }) {
         const data = await fetchPurchaseById(numericId);
         if (active) setPurchase(data);
       } catch (err) {
-        if (active) {
-          setError(getErrorMessage(err, '詳細データの取得に失敗しました。'));
+        if (!active) return;
+        if (err instanceof ApiError && err.status === 401) {
+          handleUnauthorized();
+          return;
         }
+        setError(getErrorMessage(err, '詳細データの取得に失敗しました。'));
       } finally {
         if (active) setLoading(false);
       }
@@ -122,7 +143,7 @@ export function PurchaseDetailPage({ user }) {
     return () => {
       active = false;
     };
-  }, [isValidId, numericId]);
+  }, [handleUnauthorized, isValidId, numericId]);
 
   const displayError = !isValidId ? '不正なIDが指定されました。URLを確認してください。' : error;
 
@@ -137,6 +158,10 @@ export function PurchaseDetailPage({ user }) {
         `「${updated.itemName}」を${updated.sold ? '販売済（暗転）' : '未販売'}に変更しました。`,
       );
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        handleUnauthorized();
+        return;
+      }
       setNotice(null);
       setError(getErrorMessage(err, 'ステータス更新に失敗しました。'));
     } finally {
@@ -154,6 +179,10 @@ export function PurchaseDetailPage({ user }) {
       const soldSuffix = updated.quantity === 0 && updated.sold ? '（在庫0のため販売済に更新）' : '';
       setNotice(`在庫数を ${updated.quantity} に更新しました。${soldSuffix}`);
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        handleUnauthorized();
+        return;
+      }
       setNotice(null);
       setError(getErrorMessage(err, '在庫数の更新に失敗しました。'));
     } finally {
@@ -219,6 +248,11 @@ export function PurchaseDetailPage({ user }) {
       setNotice(`「${updated.itemName}」を更新しました。`);
       return true;
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        handleCloseEdit();
+        handleUnauthorized();
+        return false;
+      }
       if (err instanceof ApiError && err.fieldErrors && Object.keys(err.fieldErrors).length > 0) {
         setFieldErrors(err.fieldErrors);
       }
@@ -241,10 +275,22 @@ export function PurchaseDetailPage({ user }) {
         state: { notice: `「${purchase.itemName}」を削除しました。` },
       });
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        handleUnauthorized();
+        return;
+      }
       setNotice(null);
       setError(getErrorMessage(err, '削除処理に失敗しました。'));
       setBusy(false);
     }
+  };
+
+  const handleLogoutClick = async () => {
+    await logout();
+    navigate('/login', {
+      replace: true,
+      state: { notice: 'ログアウトしました。' },
+    });
   };
 
   const calcQty = purchase ? Math.max(1, purchase.quantity) : 1;
@@ -274,9 +320,14 @@ export function PurchaseDetailPage({ user }) {
             <Link to="/" className="btn btn-secondary">
               ← 一覧へ戻る
             </Link>
-            <Link to="/member" className="user-chip user-chip-link">
-              {user.displayName}
-            </Link>
+            <div className="user-chip">
+              <Link to="/member" className="user-chip-link">
+                {user?.displayName}
+              </Link>
+              <button type="button" className="icon-action" onClick={handleLogoutClick}>
+                ログアウト
+              </button>
+            </div>
           </div>
         </div>
       </header>

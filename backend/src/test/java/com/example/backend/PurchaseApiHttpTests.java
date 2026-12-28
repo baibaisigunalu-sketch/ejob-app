@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,6 +47,46 @@ class PurchaseApiHttpTests {
 		return xsrfCookie;
 	}
 
+	private MockHttpSession loginAs(String username, String password, Cookie xsrfCookie) throws Exception {
+		MvcResult loginRes = mockMvc.perform(post("/api/auth/login")
+						.cookie(xsrfCookie)
+						.header("X-XSRF-TOKEN", xsrfCookie.getValue())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.username").value(username))
+				.andReturn();
+		MockHttpSession session = (MockHttpSession) loginRes.getRequest().getSession(false);
+		assertThat(session).isNotNull();
+		return session;
+	}
+
+	@Test
+	void unauthenticatedAccessToProtectedPurchaseApiIsRejectedWithUnauthorized() throws Exception {
+		Cookie xsrfCookie = fetchXsrfCookie();
+
+		mockMvc.perform(get("/api/purchases"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.message").value("ログインが必要です"));
+
+		mockMvc.perform(get("/api/purchases/1"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.message").value("ログインが必要です"));
+
+		mockMvc.perform(post("/api/purchases")
+						.cookie(xsrfCookie)
+						.header("X-XSRF-TOKEN", xsrfCookie.getValue())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"purchaseDate\":\"2026-12-27\",\"itemName\":\"No Auth\",\"quantity\":1,\"purchasePriceJpy\":1000}"))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.message").value("ログインが必要です"));
+
+		mockMvc.perform(delete("/api/purchases/1")
+						.cookie(xsrfCookie)
+						.header("X-XSRF-TOKEN", xsrfCookie.getValue()))
+				.andExpect(status().isUnauthorized());
+	}
+
 	@Test
 	void postWithoutCsrfTokenIsRejectedWithForbidden() throws Exception {
 		String body = """
@@ -64,11 +105,15 @@ class PurchaseApiHttpTests {
 	}
 
 	@Test
-	void fullCrudLifecycleOverHttpWithCsrfCookieAndHeader() throws Exception {
+	void fullCrudLifecycleOverHttpWithSessionAuthAndCsrfCookieAndHeader() throws Exception {
 		Cookie xsrfCookie = fetchXsrfCookie();
+		MockHttpSession session = loginAs("admin", "admin1234", xsrfCookie);
 
 		// 1. 取得 (GET /api/purchases)
-		mockMvc.perform(get("/api/purchases").param("year", "2026").param("month", "12"))
+		mockMvc.perform(get("/api/purchases")
+						.session(session)
+						.param("year", "2026")
+						.param("month", "12"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(4))));
 
@@ -93,6 +138,7 @@ class PurchaseApiHttpTests {
 				""";
 
 		MvcResult createdResult = mockMvc.perform(post("/api/purchases")
+						.session(session)
 						.cookie(xsrfCookie)
 						.header("X-XSRF-TOKEN", xsrfCookie.getValue())
 						.contentType(MediaType.APPLICATION_JSON)
@@ -110,7 +156,7 @@ class PurchaseApiHttpTests {
 				.get("id").asLong();
 
 		// 3. 単体取得 (GET /api/purchases/{id})
-		mockMvc.perform(get("/api/purchases/{id}", createdId))
+		mockMvc.perform(get("/api/purchases/{id}", createdId).session(session))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.sku").value("LC-M3-HTTP-01"));
 
@@ -135,6 +181,7 @@ class PurchaseApiHttpTests {
 				""";
 
 		mockMvc.perform(put("/api/purchases/{id}", createdId)
+						.session(session)
 						.cookie(xsrfCookie)
 						.header("X-XSRF-TOKEN", xsrfCookie.getValue())
 						.contentType(MediaType.APPLICATION_JSON)
@@ -145,6 +192,7 @@ class PurchaseApiHttpTests {
 
 		// 5. 在庫増減 (PATCH) & 販売済切替 (PATCH)
 		mockMvc.perform(patch("/api/purchases/{id}/quantity", createdId)
+						.session(session)
 						.cookie(xsrfCookie)
 						.header("X-XSRF-TOKEN", xsrfCookie.getValue())
 						.contentType(MediaType.APPLICATION_JSON)
@@ -153,6 +201,7 @@ class PurchaseApiHttpTests {
 				.andExpect(jsonPath("$.quantity").value(1));
 
 		mockMvc.perform(patch("/api/purchases/{id}/sold", createdId)
+						.session(session)
 						.cookie(xsrfCookie)
 						.header("X-XSRF-TOKEN", xsrfCookie.getValue())
 						.contentType(MediaType.APPLICATION_JSON)
@@ -162,36 +211,48 @@ class PurchaseApiHttpTests {
 
 		// 6. 削除 (DELETE) & 削除後 404 確認
 		mockMvc.perform(delete("/api/purchases/{id}", createdId)
+						.session(session)
 						.cookie(xsrfCookie)
 						.header("X-XSRF-TOKEN", xsrfCookie.getValue()))
 				.andExpect(status().isNoContent());
 
-		mockMvc.perform(get("/api/purchases/{id}", createdId))
+		mockMvc.perform(get("/api/purchases/{id}", createdId).session(session))
 				.andExpect(status().isNotFound());
+
+		// 7. ログアウト後は保護 API・/api/auth/me ともに 401 に戻る
+		mockMvc.perform(post("/api/auth/logout")
+						.session(session)
+						.cookie(xsrfCookie)
+						.header("X-XSRF-TOKEN", xsrfCookie.getValue()))
+				.andExpect(status().isNoContent());
+
+		mockMvc.perform(get("/api/auth/me").session(session))
+				.andExpect(status().isUnauthorized());
+
+		mockMvc.perform(get("/api/purchases").session(session))
+				.andExpect(status().isUnauthorized());
 	}
 
 	@Test
 	void validationAndAuthEndpointsWorkOverHttpWithCsrf() throws Exception {
 		Cookie xsrfCookie = fetchXsrfCookie();
+		MockHttpSession session = loginAs("admin", "admin1234", xsrfCookie);
+
+		// ログイン中ユーザー取得 -> 200 OK
+		mockMvc.perform(get("/api/auth/me").session(session))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.username").value("admin"))
+				.andExpect(jsonPath("$.role").value("ADMIN"));
 
 		// 不正入力 -> 400 Bad Request
 		mockMvc.perform(post("/api/purchases")
+						.session(session)
 						.cookie(xsrfCookie)
 						.header("X-XSRF-TOKEN", xsrfCookie.getValue())
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("{\"purchaseDate\":\"2026-12-27\",\"itemName\":\"\",\"purchasePriceJpy\":-100}"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.message").isNotEmpty());
-
-		// ログイン成功 -> 200 OK
-		mockMvc.perform(post("/api/auth/login")
-						.cookie(xsrfCookie)
-						.header("X-XSRF-TOKEN", xsrfCookie.getValue())
-						.contentType(MediaType.APPLICATION_JSON)
-						.content("{\"username\":\"admin\",\"password\":\"admin1234\"}"))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.username").value("admin"))
-				.andExpect(jsonPath("$.role").value("ADMIN"));
 
 		// ログイン失敗 -> 401 Unauthorized
 		mockMvc.perform(post("/api/auth/login")

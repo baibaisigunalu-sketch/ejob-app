@@ -6,7 +6,13 @@ import com.example.backend.service.AuthService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -34,6 +40,17 @@ public class AuthController {
 		LoginResponse user = authService.login(request.username(), request.password());
 		HttpSession session = httpRequest.getSession(true);
 		session.setAttribute(SESSION_USER_KEY, user);
+
+		// Spring Security の認証コンテキストにもログイン情報を保存し、保護APIの認可判定に利用する
+		SecurityContext context = SecurityContextHolder.createEmptyContext();
+		UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
+				user,
+				null,
+				List.of(new SimpleGrantedAuthority("ROLE_" + user.role())));
+		context.setAuthentication(authentication);
+		SecurityContextHolder.setContext(context);
+		session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, context);
+
 		return user;
 	}
 
@@ -53,6 +70,7 @@ public class AuthController {
 	@PostMapping("/logout")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void logout(HttpServletRequest httpRequest) {
+		SecurityContextHolder.clearContext();
 		HttpSession session = httpRequest.getSession(false);
 		if (session != null) {
 			session.invalidate();

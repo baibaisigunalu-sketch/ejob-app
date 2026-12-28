@@ -10,6 +10,7 @@ import {
   togglePurchaseSold,
   updatePurchase,
 } from '../api.js';
+import { useAuth } from '../useAuth.js';
 import { HeaderBar } from '../components/HeaderBar.jsx';
 import { KpiSummary } from '../components/KpiSummary.jsx';
 import { PeriodBar } from '../components/PeriodBar.jsx';
@@ -43,7 +44,8 @@ function emptyForm(defaultDate) {
   };
 }
 
-export function LedgerPage({ user, onLogout }) {
+export function LedgerPage() {
+  const { clearAuth } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -66,6 +68,17 @@ export function LedgerPage({ user, onLogout }) {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
+
+  const handleUnauthorized = useCallback(() => {
+    clearAuth();
+    navigate('/login', {
+      replace: true,
+      state: {
+        from: location.pathname + location.search,
+        notice: 'セッションが切れました。再度ログインしてください。',
+      },
+    });
+  }, [clearAuth, location.pathname, location.search, navigate]);
 
   useEffect(() => {
     if (location.state?.notice) {
@@ -90,11 +103,15 @@ export function LedgerPage({ user, onLogout }) {
       const data = await fetchPurchases(params);
       setPurchases(data);
     } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        handleUnauthorized();
+        return;
+      }
       setError(getErrorMessage(e, '仕入れ一覧データの読み込みに失敗しました。'));
     } finally {
       setLoading(false);
     }
-  }, [periodMode, selectedYear, selectedMonth, searchText]);
+  }, [handleUnauthorized, periodMode, selectedYear, selectedMonth, searchText]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -188,6 +205,10 @@ export function LedgerPage({ user, onLogout }) {
     try {
       await fn();
     } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        handleUnauthorized();
+        return;
+      }
       setNotice(null);
       setError(getErrorMessage(e, fallbackError));
     } finally {
@@ -364,6 +385,11 @@ export function LedgerPage({ user, onLogout }) {
       }
       return true;
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        closeDialog();
+        handleUnauthorized();
+        return false;
+      }
       if (err instanceof ApiError && err.fieldErrors && Object.keys(err.fieldErrors).length > 0) {
         setFieldErrors(err.fieldErrors);
       }
@@ -442,14 +468,12 @@ export function LedgerPage({ user, onLogout }) {
   return (
     <div className="app-shell">
       <HeaderBar
-        user={user}
         searchText={searchText}
         usdRate={usdRate}
         onSearchChange={setSearchText}
         onUsdRateChange={setUsdRate}
         onExportCsv={handleExportCsv}
         onOpenCreate={openCreateDialog}
-        onLogout={onLogout}
       />
 
       <main className="main-content">

@@ -1,21 +1,20 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { logoutApi } from '../api.js';
+import { useAuth } from '../useAuth.js';
 
 const MIN_RATE = 50;
 const MAX_RATE = 500;
 const RATE_STEP = 0.5;
 
 export function HeaderBar({
-  user,
   searchText,
   usdRate,
   onSearchChange,
   onUsdRateChange,
   onExportCsv,
   onOpenCreate,
-  onLogout,
 }) {
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [rateText, setRateText] = useState(() => usdRate.toFixed(1));
 
@@ -41,15 +40,11 @@ export function HeaderBar({
   };
 
   const handleLogoutClick = async () => {
-    try {
-      await logoutApi();
-    } finally {
-      onLogout();
-      navigate('/login', {
-        replace: true,
-        state: { notice: 'ログアウトしました。' },
-      });
-    }
+    await logout();
+    navigate('/login', {
+      replace: true,
+      state: { notice: 'ログアウトしました。' },
+    });
   };
 
   return (
